@@ -25,8 +25,12 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+import builtin
+import dockge
 import proxmox
 import rc
+
+BUILTIN = {"proxmox": proxmox, "dockge": dockge}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("CONFIG_DIR", "/config")
@@ -53,25 +57,12 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
        "transfer-encoding", "upgrade", "host", "content-length", "authorization", "cookie"}
 
 PRESETS = [
-    {"name": "fetch", "kind": "stdio", "command": "uvx", "args": ["mcp-server-fetch"],
-     "description": "Fetch web pages and turn them into markdown"},
-    {"name": "time", "kind": "stdio", "command": "uvx", "args": ["mcp-server-time", "--local-timezone", "America/Denver"],
-     "description": "Current time and time zone conversion"},
-    {"name": "memory", "kind": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"],
-     "env": {"MEMORY_FILE_PATH": "/config/files/memory.jsonl"},
-     "description": "A small knowledge graph Claude can keep notes in"},
-    {"name": "files", "kind": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/config/files"],
-     "description": "Read and write files in /config/files"},
-    {"name": "git", "kind": "stdio", "command": "uvx", "args": ["mcp-server-git", "--repository", "/config/files/repo"],
-     "description": "Read a git repository (point --repository at it)"},
-    {"name": "thinking", "kind": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"],
-     "description": "Step by step thinking tool"},
-    {"name": "everything", "kind": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything"],
-     "description": "MCP test server with sample tools, good for checking the setup"},
     {"name": "proxmox", "kind": "proxmox", "url": "https://192.168.1.5:8006", "token_id": "claude@pve!homelab",
-     "token_secret": "", "verify_tls": False, "description": "Read-only Proxmox, built in (needs a PVEAuditor API token)"},
+     "token_secret": "", "verify_tls": False, "description": "Proxmox nodes, VMs, containers, storage, backups and tasks (read-only)"},
+    {"name": "dockge", "kind": "dockge", "stacks_path": "/stacks", "docker_url": "http://socket-proxy:2375",
+     "description": "Dockge stacks, container status and logs (read-only)"},
     {"name": "dozzle", "kind": "remote", "url": "http://dozzle:8080/api/mcp", "token": "",
-     "description": "Dozzle's built-in MCP server (containers and logs)"},
+     "description": "Dozzle's own MCP server: containers and logs on every host Dozzle watches"},
 ]
 
 
@@ -110,8 +101,8 @@ def clean(body, old=None):
     if not NAME_RE.match(name):
         raise ValueError("Name must be lowercase letters, digits, - or _, up to 40 characters")
     kind = body.get("kind", "stdio")
-    if kind not in ("stdio", "remote", "proxmox"):
-        raise ValueError("Kind must be stdio, remote or proxmox")
+    if kind not in ("stdio", "remote", "proxmox", "dockge"):
+        raise ValueError("Kind must be stdio, remote, proxmox or dockge")
     s = {"name": name, "kind": kind, "enabled": bool(body.get("enabled", True)),
          "description": str(body.get("description", ""))[:200]}
     old = old or {}
@@ -132,6 +123,14 @@ def clean(body, old=None):
             v = str(v)
             env[k] = old.get("env", {}).get(k, "") if v == MASK else v
         s["env"] = env
+    elif kind == "dockge":
+        path = str(body.get("stacks_path", "")).strip() or "/stacks"
+        if not path.startswith("/"):
+            raise ValueError("The stacks folder is a path inside this container, like /stacks")
+        durl = str(body.get("docker_url", "")).strip()
+        if durl and urlparse(durl).scheme not in ("http", "https", "tcp", "unix"):
+            raise ValueError("Docker address looks like http://socket-proxy:2375 (or leave it empty)")
+        s.update(stacks_path=path, docker_url=durl)
     elif kind == "proxmox":
         url = str(body.get("url", "")).strip().rstrip("/")
         if urlparse(url).scheme not in ("http", "https"):
@@ -214,9 +213,12 @@ class Hub:
             return
         p = self.proc(name)
         p.want = True
-        if s["kind"] in ("remote", "proxmox"):
-            how = "built in, read-only: " if s["kind"] == "proxmox" else "passed through to "
-            p.state, p.detail = "running", how + urlparse(s["url"]).netloc
+        if s["kind"] in ("remote", "proxmox", "dockge"):
+            if s["kind"] == "dockge":
+                p.detail = "built in, read-only: " + s["stacks_path"]
+            else:
+                p.detail = ("built in, read-only: " if s["kind"] == "proxmox" else "passed through to ") + urlparse(s["url"]).netloc
+            p.state = "running"
             p.started_at = now()
             return
         with self.lock:
@@ -574,13 +576,14 @@ class Handler(BaseHTTPRequestHandler):
             if action == "logs" and method == "GET":
                 p = HUB.procs.get(name)
                 return self.send(200, {"lines": list(p.logs) if p else []})
-            if action == "tools" and method == "GET" and s["kind"] == "proxmox":
+            if action == "tools" and method == "GET" and s["kind"] in BUILTIN:
+                mod = BUILTIN[s["kind"]]
                 try:
-                    found = proxmox.check(s)
-                except proxmox.Error as e:
+                    found = mod.check(s)
+                except (mod.Error, OSError, ValueError) as e:
                     return self.send(502, {"error": str(e)})
-                return self.send(200, {"server": {"name": "Read-only Proxmox", "version": "connected to " + found},
-                                       "tools": [{"name": t["name"], "description": t["description"]} for t in proxmox.TOOLS]})
+                return self.send(200, {"server": {"name": f"Read-only {s['kind'].capitalize()}", "version": "found " + found},
+                                       "tools": [{"name": t["name"], "description": t["description"]} for t in mod.TOOLS]})
             if action == "tools" and method == "GET":
                 try:
                     return self.send(200, rpc_list_tools(HUB, name))
@@ -627,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- gateway
     def builtin(self, method, s):
-        """MCP over HTTP for the built-in Proxmox server: plain JSON answers, no sessions."""
+        """MCP over HTTP for the built-in servers: plain JSON answers, no sessions."""
         if method != "POST":
             return self.send(405, {"error": "use POST"}, headers={"Allow": "POST"})
         try:
@@ -635,16 +638,16 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
         if isinstance(msg, list):
-            out = [r for r in (proxmox.handle(s, m, VERSION) for m in msg) if r]
+            out = [r for r in (builtin.handle(BUILTIN[s["kind"]], s, m, VERSION) for m in msg) if r]
         else:
-            out = proxmox.handle(s, msg, VERSION)
+            out = builtin.handle(BUILTIN[s["kind"]], s, msg, VERSION)
         if not out:
             return self.send(202, b"")
         return self.send(200, out)
 
     def proxy(self, method, name, rest):
         s = STORE.servers.get(name)
-        if s and s["kind"] == "proxmox":
+        if s and s["kind"] in BUILTIN:
             p = HUB.procs.get(name)
             if not p or p.state != "running":
                 return self.send(503, {"error": f"{name} is stopped"})

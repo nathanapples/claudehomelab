@@ -11,7 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-PROTOCOL = "2025-06-18"
+NAME = "claudehomelab-proxmox"
+INSTRUCTIONS = "Read-only access to a Proxmox VE cluster. Start with list_resources. Nothing here can change anything."
 NODE = {"type": "string", "description": "Node name, as listed by list_nodes"}
 VMID = {"type": "integer", "description": "VM or container ID"}
 GUEST = {"type": "string", "enum": ["qemu", "lxc"], "description": "qemu for a VM, lxc for a container", "default": "qemu"}
@@ -126,34 +127,6 @@ def call(cfg, name, a):
             raise Error("bad path")
         return g(path)
     raise Error(f"unknown tool {name}")
-
-
-def handle(cfg, msg, version="dev"):
-    """Answer one JSON-RPC message. Returns the response dict, or None for a notification."""
-    if not isinstance(msg, dict):
-        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request"}}
-    mid, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
-    if mid is None:
-        return None
-    ok = lambda result: {"jsonrpc": "2.0", "id": mid, "result": result}
-    if method == "initialize":
-        asked = params.get("protocolVersion")
-        return ok({"protocolVersion": asked if asked in ("2025-06-18", "2025-03-26", "2024-11-05") else PROTOCOL,
-                   "capabilities": {"tools": {"listChanged": False}},
-                   "serverInfo": {"name": "claudehomelab-proxmox", "version": version},
-                   "instructions": "Read-only access to a Proxmox VE cluster. Start with list_resources. Nothing here can change anything."})
-    if method == "ping":
-        return ok({})
-    if method == "tools/list":
-        return ok({"tools": TOOLS})
-    if method == "tools/call":
-        name, args = params.get("name"), params.get("arguments") or {}
-        try:
-            data = call(cfg, name, args)
-            return ok({"content": [{"type": "text", "text": json.dumps(data, indent=1)}], "isError": False})
-        except (Error, ValueError, KeyError, TypeError) as e:
-            return ok({"content": [{"type": "text", "text": str(e)}], "isError": True})
-    return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
 
 
 def check(cfg):

@@ -2,6 +2,13 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.2.0 (2026-12-13)
+
+- Built-in read-only Dockge server: stacks, compose files (passwords hidden), container status and logs.
+- Setup help in the Proxmox and Dockge forms.
+- Presets are now just Proxmox, Dockge and Dozzle.
+- The Remote Control log no longer repeats the same lines every second.
+
 ## 2.1.1 (2026-12-13)
 
 - The Remote Control log no longer fills up with the same lines every second. Claude Code redraws its status screen constantly; now each line shows once, and again only after a disconnect or restart.

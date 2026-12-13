@@ -38,6 +38,10 @@ dialog::backdrop{background:#0006}
 .err{color:var(--bad);font-size:13px;min-height:1em}
 table{width:100%;border-collapse:collapse}td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{color:var(--mut);width:200px}
 .hidden{display:none}
+details.help{background:var(--bg);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13.5px}
+details.help summary{cursor:pointer;font-weight:600}
+details.help ol{padding-left:20px;margin:8px 0}details.help li{margin:4px 0}
+details.help pre{background:var(--card)}
 .empty{text-align:center;color:var(--mut);padding:40px}
 </style>
 </head>
@@ -88,7 +92,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 8px;border-bottom:1px s
       <select id="preset" style="width:auto" onchange="usePreset()"><option value="">Start from a preset...</option></select></div>
     <label>Name (used in the address and in Claude)</label><input id="f_name" required pattern="[a-z0-9][a-z0-9_\-]{0,39}">
     <label>Type</label>
-    <select id="f_kind" onchange="kindChanged()"><option value="stdio">Run a command here (npx, uvx, ...)</option><option value="remote">Remote MCP server (URL)</option><option value="proxmox">Proxmox, read-only (built in)</option></select>
+    <select id="f_kind" onchange="kindChanged()"><option value="stdio">Run a command here (npx, uvx, ...)</option><option value="remote">Remote MCP server (URL)</option><option value="proxmox">Proxmox, read-only (built in)</option><option value="dockge">Dockge, read-only (built in)</option></select>
     <div id="stdioFields">
       <label>Command</label><input id="f_command" placeholder="npx">
       <label>Arguments</label><input id="f_args" placeholder="-y @modelcontextprotocol/server-memory">
@@ -100,11 +104,25 @@ table{width:100%;border-collapse:collapse}td{padding:5px 8px;border-bottom:1px s
       <label>Header for the token</label><input id="f_header" placeholder="Authorization (sent as Bearer TOKEN)">
     </div>
     <div id="proxmoxFields" class="hidden">
-      <p class="mut">Make an API token in Proxmox with the PVEAuditor role (see the README). This server only ever reads.</p>
+      <details class="help" open><summary>How to set up Proxmox</summary>
+        <p>Paste this into a Proxmox node's shell. It makes a user that can look but not change anything, and prints a token secret.</p>
+        <pre>pveum user add claude@pve
+pveum aclmod / -user claude@pve -role PVEAuditor
+pveum user token add claude@pve homelab --privsep 1
+pveum aclmod / -token 'claude@pve!homelab' -role PVEAuditor</pre>
+        <p>Then below: your Proxmox address, Token ID <code>claude@pve!homelab</code>, and the secret it printed.</p>
+      </details>
       <label>Proxmox address</label><input id="f_pve_url" placeholder="https://192.168.1.5:8006">
       <label>Token ID</label><input id="f_token_id" placeholder="claude@pve!homelab">
       <label>Token secret</label><input id="f_token_secret" autocomplete="off">
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_verify_tls" style="width:auto"> Check the certificate (leave off for Proxmox's own self-signed one)</label>
+    </div>
+    <div id="dockgeFields" class="hidden">
+      <details class="help" open><summary>How to set up Dockge</summary>
+        <p>Mount your stacks folder at <code>/stacks</code> read-only, and add the <code>socket-proxy</code> from the README for status and logs. Both are in the README's compose file.</p>
+      </details>
+      <label>Stacks folder in this container</label><input id="f_stacks_path" placeholder="/stacks">
+      <label>Docker socket proxy (optional)</label><input id="f_docker_url" placeholder="http://socket-proxy:2375">
     </div>
     <label>Description</label><input id="f_description">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_enabled" checked style="width:auto"> Start it now and when the container starts</label>
@@ -162,7 +180,7 @@ function renderServers() {
   if (!servers.length) { $("#list").innerHTML = `<div class="card empty">No MCP servers yet. Press <b>Add server</b> and start from a preset.</div>`; return; }
   $("#list").innerHTML = servers.map(s => {
     const st = s.status, running = ["running", "starting"].includes(st.state);
-    const what = s.kind !== "stdio" ? esc(s.url) : esc([s.command, ...(s.args || [])].map(quoteArg).join(" "));
+    const what = s.kind === "dockge" ? esc(s.stacks_path + (s.docker_url ? " + " + s.docker_url : "")) : s.kind !== "stdio" ? esc(s.url) : esc([s.command, ...(s.args || [])].map(quoteArg).join(" "));
     return `<div class="card"><div class="row">
       <div class="grow"><span class="name">${esc(s.name)}</span> <span class="badge b-${st.state}">${st.state}</span>
         ${st.state === "running" && st.uptime ? `<span class="mut">for ${uptime(st.uptime)}</span>` : ""}
@@ -210,6 +228,7 @@ function kindChanged() {
   const k = $("#f_kind").value;
   $("#stdioFields").classList.toggle("hidden", k !== "stdio"); $("#remoteFields").classList.toggle("hidden", k !== "remote");
   $("#proxmoxFields").classList.toggle("hidden", k !== "proxmox");
+  $("#dockgeFields").classList.toggle("hidden", k !== "dockge");
 }
 function fill(s) {
   $("#f_name").value = s.name || ""; $("#f_kind").value = s.kind || "stdio";
@@ -218,6 +237,7 @@ function fill(s) {
   $("#f_url").value = s.url || ""; $("#f_token").value = s.token || ""; $("#f_header").value = s.header && s.header !== "Authorization" ? s.header : "";
   $("#f_pve_url").value = s.kind === "proxmox" ? s.url || "" : ""; $("#f_token_id").value = s.token_id || "";
   $("#f_token_secret").value = s.token_secret || ""; $("#f_verify_tls").checked = !!s.verify_tls;
+  $("#f_stacks_path").value = s.stacks_path || ""; $("#f_docker_url").value = s.docker_url || "";
   $("#f_description").value = s.description || ""; $("#f_enabled").checked = s.enabled !== false;
   kindChanged();
 }
@@ -227,6 +247,7 @@ function openEdit(name) {
   $("#preset").classList.toggle("hidden", !!name);
   $("#f_name").disabled = !!name; $("#editErr").textContent = ""; $("#preset").value = "";
   fill(name ? servers.find(s => s.name === name) : {});
+  document.querySelectorAll("details.help").forEach(d => d.open = !name);
   $("#edit").showModal();
 }
 function usePreset() { const p = presets.find(p => p.name === $("#preset").value); if (p) fill(p); }
@@ -236,6 +257,7 @@ async function saveEdit(e) {
   $("#f_env").value.split("\n").map(l => l.trim()).filter(Boolean).forEach(l => { const i = l.indexOf("="); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1); });
   const body = {name: $("#f_name").value.trim(), kind: $("#f_kind").value, command: $("#f_command").value.trim(), args: $("#f_args").value,
     env, url: ($("#f_kind").value === "proxmox" ? $("#f_pve_url") : $("#f_url")).value.trim(),
+    stacks_path: $("#f_stacks_path").value.trim(), docker_url: $("#f_docker_url").value.trim(),
     token_id: $("#f_token_id").value.trim(), token_secret: $("#f_token_secret").value, verify_tls: $("#f_verify_tls").checked, token: $("#f_token").value, header: $("#f_header").value.trim(),
     description: $("#f_description").value, enabled: $("#f_enabled").checked};
   try {

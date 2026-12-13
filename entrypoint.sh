@@ -18,8 +18,8 @@ export HOME="$CONFIG_DIR/home"
 
 if [ "$(id -u)" = "0" ]; then
     echo "claudehomelab: running as uid=$PUID gid=$PGID, TZ=${TZ:-UTC}"
-    # Fix ownership inside the config folder only, never inside mounted stacks.
-    find "$CONFIG_DIR" -path "$CONFIG_DIR/workspace/stacks" -prune -o \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} + 2>/dev/null || true
+    # Fix ownership inside the config folder only.
+    find "$CONFIG_DIR" \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} + 2>/dev/null || true
     exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups python3 /app/app/main.py
 fi
 

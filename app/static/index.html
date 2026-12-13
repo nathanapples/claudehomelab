@@ -119,10 +119,10 @@ pveum aclmod / -token 'claude@pve!homelab' -role PVEAuditor</pre>
     </div>
     <div id="dockgeFields" class="hidden">
       <details class="help" open><summary>How to set up Dockge</summary>
-        <p>Mount your stacks folder at <code>/stacks</code> read-only, and add the <code>socket-proxy</code> from the README for status and logs. Both are in the README's compose file.</p>
+        <p>On each machine, run the read-only <code>socket-proxy</code> from the README, then add one Dockge server here per machine with that machine's address.</p>
       </details>
-      <label>Stacks folder in this container</label><input id="f_stacks_path" placeholder="/stacks">
-      <label>Docker socket proxy (optional)</label><input id="f_docker_url" placeholder="http://socket-proxy:2375">
+      <label>Docker socket proxy</label><input id="f_docker_url" placeholder="http://192.168.1.20:2375">
+      <label>Stacks folder in this container (optional, lets Claude read compose files)</label><input id="f_stacks_path" placeholder="/stacks">
     </div>
     <label>Description</label><input id="f_description">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_enabled" checked style="width:auto"> Start it now and when the container starts</label>
@@ -180,7 +180,7 @@ function renderServers() {
   if (!servers.length) { $("#list").innerHTML = `<div class="card empty">No MCP servers yet. Press <b>Add server</b> and start from a preset.</div>`; return; }
   $("#list").innerHTML = servers.map(s => {
     const st = s.status, running = ["running", "starting"].includes(st.state);
-    const what = s.kind === "dockge" ? esc(s.stacks_path + (s.docker_url ? " + " + s.docker_url : "")) : s.kind !== "stdio" ? esc(s.url) : esc([s.command, ...(s.args || [])].map(quoteArg).join(" "));
+    const what = s.kind === "dockge" ? esc(s.docker_url || s.stacks_path) : s.kind !== "stdio" ? esc(s.url) : esc([s.command, ...(s.args || [])].map(quoteArg).join(" "));
     return `<div class="card"><div class="row">
       <div class="grow"><span class="name">${esc(s.name)}</span> <span class="badge b-${st.state}">${st.state}</span>
         ${st.state === "running" && st.uptime ? `<span class="mut">for ${uptime(st.uptime)}</span>` : ""}

@@ -1,8 +1,8 @@
 """Built-in, read-only Dockge server.
 
-Dockge has no API for other apps, so this reads what Dockge itself reads: the stacks
-folder (mount it read-only) and, if you give it one, Docker through a read-only socket
-proxy. It only lists and reads files and only sends GET requests to Docker.
+Dockge has no API for other apps, so this asks Docker through a read-only socket proxy
+(one per machine) which stacks run, their status and logs. If the stacks folder is
+mounted read-only too, it can also read the compose files. GET requests and file reads only.
 Values in .env files and secret-looking settings are never returned.
 """
 import http.client
@@ -19,7 +19,7 @@ except ImportError:  # the image has python3-yaml; without it compose files come
     yaml = None
 
 NAME = "claudehomelab-dockge"
-INSTRUCTIONS = ("Read-only view of the Dockge stacks on this host: compose files, container status and logs. "
+INSTRUCTIONS = ("Read-only view of the Dockge stacks on one Docker host: container status, logs and, if available, compose files. "
                 "Start with list_stacks. Secrets are masked. Nothing here can change anything.")
 COMPOSE_NAMES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
 SECRET = re.compile(r"pass|secret|token|key|auth|cookie|credential|private|salt|dsn|webhook", re.I)
@@ -32,15 +32,15 @@ def schema(props=None, required=None):
 
 
 TOOLS = [
-    {"name": "list_stacks", "description": "Every Dockge stack with its services and, if Docker is connected, how many containers are running. Start here.",
+    {"name": "list_stacks", "description": "Every stack on this host with its services and how many containers are running. Start here.",
      "inputSchema": schema()},
-    {"name": "get_compose", "description": "A stack's compose file, with passwords and keys masked, plus the names (not values) of its .env variables.",
+    {"name": "get_compose", "description": "A stack's compose file, with passwords and keys masked, plus the names (not values) of its .env variables. Only works if the stacks folder is mounted.",
      "inputSchema": schema({"stack": STACK}, ["stack"])},
-    {"name": "stack_status", "description": "Containers of one stack: state, health, image, ports and since when. Needs Docker connected.",
+    {"name": "stack_status", "description": "Containers of one stack: state, health, image, ports and since when.",
      "inputSchema": schema({"stack": STACK}, ["stack"])},
-    {"name": "list_containers", "description": "Every container on this Docker host, in any stack or none. Needs Docker connected.",
+    {"name": "list_containers", "description": "Every container on this Docker host, in any stack or none.",
      "inputSchema": schema({"all": {"type": "boolean", "description": "Include stopped containers", "default": True}})},
-    {"name": "container_logs", "description": "Recent log lines of one container, by name or ID. Needs Docker connected.",
+    {"name": "container_logs", "description": "Recent log lines of one container, by name or ID.",
      "inputSchema": schema({"container": {"type": "string"}, "lines": {"type": "integer", "default": 200},
                             "since_minutes": {"type": "integer", "description": "Only lines from the last N minutes"}}, ["container"])},
 ]
@@ -55,9 +55,11 @@ class Error(Exception):
 # ---------------------------------------------------------------- stacks folder
 
 def stacks_dir(cfg):
-    path = cfg.get("stacks_path") or "/stacks"
+    path = cfg.get("stacks_path")
+    if not path:
+        raise Error("compose files need the stacks folder mounted, and it isn't set for this server")
     if not os.path.isdir(path):
-        raise Error(f"the stacks folder {path} isn't there. Mount your Dockge stacks folder there, read-only.")
+        raise Error(f"the stacks folder {path} isn't there")
     return path
 
 
@@ -139,7 +141,7 @@ class UnixConnection(http.client.HTTPConnection):
 def docker(cfg, path, params=None, raw=False):
     url = (cfg.get("docker_url") or "").strip()
     if not url:
-        raise Error("Docker isn't connected. Add a read-only socket proxy address in the Dockge server's settings.")
+        raise Error("no Docker address set for this server")
     if params:
         path += "?" + urllib.parse.urlencode(params)
     u = urllib.parse.urlparse(url)
@@ -195,31 +197,31 @@ def demux(raw):
 
 def call(cfg, name, a):
     if name == "list_stacks":
-        base = stacks_dir(cfg)
-        running = {}
-        docker_note = None
+        stacks, notes = {}, []
         if cfg.get("docker_url"):
             try:
                 for c in containers(cfg):
                     if c["stack"]:
-                        r = running.setdefault(c["stack"], [0, 0])
-                        r[1] += 1
-                        r[0] += c["state"] == "running"
+                        st = stacks.setdefault(c["stack"], {"stack": c["stack"], "services": set(), "running": 0, "containers": 0})
+                        st["services"].add(c["service"] or c["name"])
+                        st["containers"] += 1
+                        st["running"] += c["state"] == "running"
             except Error as e:
-                docker_note = str(e)
-        stacks = []
-        for n in sorted(os.listdir(base)):
-            path = os.path.join(base, n)
-            if not os.path.isdir(path) or not compose_file(path):
-                continue
-            _, data = load(path)
-            item = {"stack": n, "services": sorted((data or {}).get("services") or {})}
-            if n.lower() in running:
-                item["containers_running"] = f"{running[n.lower()][0]} of {running[n.lower()][1]}"
-            elif cfg.get("docker_url") and not docker_note:
-                item["containers_running"] = "none"
-            stacks.append(item)
-        return {"stacks": stacks, **({"docker": docker_note} if docker_note else {})}
+                notes.append(str(e))
+        if cfg.get("stacks_path"):
+            try:
+                base = stacks_dir(cfg)
+                for n in sorted(os.listdir(base)):
+                    path = os.path.join(base, n)
+                    if os.path.isdir(path) and compose_file(path):
+                        _, data = load(path)
+                        st = stacks.setdefault(n.lower(), {"stack": n, "services": set(), "running": 0, "containers": 0})
+                        st["services"].update((data or {}).get("services") or {})
+            except (Error, OSError) as e:
+                notes.append(str(e))
+        out = [{"stack": v["stack"], "services": sorted(v["services"]),
+                "containers_running": f"{v['running']} of {v['containers']}"} for _, v in sorted(stacks.items())]
+        return {"stacks": out, **({"notes": notes} if notes else {})}
     if name == "get_compose":
         path = stack_path(cfg, a.get("stack"))
         text, data = load(path)
@@ -229,8 +231,10 @@ def call(cfg, name, a):
         names = env_names(path)
         return body + ("\n# .env variables (values hidden): " + ", ".join(names) if names else "")
     if name == "stack_status":
-        stack_path(cfg, a.get("stack"))
-        return containers(cfg, a["stack"])
+        stack = str(a.get("stack", ""))
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", stack):
+            raise Error(f"bad stack name: {stack!r}")
+        return containers(cfg, stack)
     if name == "list_containers":
         return containers(cfg, None, a.get("all", True) is not False)
     if name == "container_logs":
@@ -247,12 +251,12 @@ def call(cfg, name, a):
 
 def check(cfg):
     """Quick test for the page."""
-    base = stacks_dir(cfg)
-    n = sum(1 for d in os.listdir(base) if compose_file(os.path.join(base, d)) if os.path.isdir(os.path.join(base, d)))
-    msg = f"{n} stacks in {base}"
+    found = []
     if cfg.get("docker_url"):
         v = docker(cfg, "/version") or {}
-        msg += f", Docker {v.get('Version', '?')}"
-    else:
-        msg += ", Docker not connected"
-    return msg
+        n = len({c["stack"] for c in containers(cfg) if c["stack"]})
+        found.append(f"Docker {v.get('Version', '?')} with {n} running stacks")
+    if cfg.get("stacks_path"):
+        base = stacks_dir(cfg)
+        found.append(f"{sum(1 for d in os.listdir(base) if compose_file(os.path.join(base, d)))} compose files in {base}")
+    return ", ".join(found)

@@ -22,12 +22,11 @@ services:
       - APP_PASSWORD=change-me
     volumes:
       - /apps/claudehomelab:/config
-      - /opt/stacks:/stacks:ro   # your Dockge stacks, for the Dockge server
     ports:
       - 8099:8099
     restart: unless-stopped
 
-  # Optional: lets the Dockge server see container status and logs. Read-only.
+  # Optional, for the Dockge server: read-only view of this machine's Docker.
   socket-proxy:
     image: tecnativa/docker-socket-proxy:latest
     container_name: socket-proxy
@@ -40,7 +39,7 @@ services:
     restart: unless-stopped
 ```
 
-`docker compose up -d`, open `http://<host>:8099`, and add a server. The Proxmox and Dockge forms walk you through their setup. Leave out the stacks folder and `socket-proxy` if you don't use Dockge. For Remote Control, open the Remote Control tab, press **Sign in** and follow the link (needs a claude.ai Pro or Max plan).
+`docker compose up -d`, open `http://<host>:8099`, and add a server. The Proxmox and Dockge forms walk you through their setup. Leave out `socket-proxy` if you don't use Dockge. For Remote Control, open the Remote Control tab, press **Sign in** and follow the link (needs a claude.ai Pro or Max plan).
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -56,7 +55,26 @@ Everything lives in `/config`: `servers.json`, Claude's sign-in, the npm and uv 
 
 ## Proxmox and Dockge
 
-Both are read-only. Proxmox uses a token with the PVEAuditor role (the form shows the commands). Dockge reads your stacks folder and asks Docker through the read-only socket proxy; passwords and `.env` values are hidden.
+Both are read-only. Proxmox uses a token with the PVEAuditor role (the form shows the commands).
+
+Dockge has no API, so the app asks Docker through a read-only socket proxy. Add one Dockge server per machine. On other machines, run just the proxy with its port open to your LAN, and use `http://<that machine>:2375`:
+
+```yaml
+services:
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    environment:
+      - CONTAINERS=1
+      - INFO=1
+      - POST=0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - 2375:2375
+    restart: unless-stopped
+```
+
+To let Claude read compose files too, mount that machine's stacks folder into claudehomelab read-only (like `/opt/stacks:/stacks:ro`) and set it in the form. Passwords and `.env` values are always hidden.
 
 ## Security
 

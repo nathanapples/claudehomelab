@@ -59,8 +59,8 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 PRESETS = [
     {"name": "proxmox", "kind": "proxmox", "url": "https://192.168.1.5:8006", "token_id": "claude@pve!homelab",
      "token_secret": "", "verify_tls": False, "description": "Proxmox nodes, VMs, containers, storage, backups and tasks (read-only)"},
-    {"name": "dockge", "kind": "dockge", "stacks_path": "/stacks", "docker_url": "http://socket-proxy:2375",
-     "description": "Dockge stacks, container status and logs (read-only)"},
+    {"name": "dockge", "kind": "dockge", "stacks_path": "", "docker_url": "http://socket-proxy:2375",
+     "description": "Stacks, container status and logs on one Docker host (read-only)"},
     {"name": "dozzle", "kind": "remote", "url": "http://dozzle:8080/api/mcp", "token": "",
      "description": "Dozzle's own MCP server: containers and logs on every host Dozzle watches"},
 ]
@@ -124,12 +124,14 @@ def clean(body, old=None):
             env[k] = old.get("env", {}).get(k, "") if v == MASK else v
         s["env"] = env
     elif kind == "dockge":
-        path = str(body.get("stacks_path", "")).strip() or "/stacks"
-        if not path.startswith("/"):
+        path = str(body.get("stacks_path", "")).strip()
+        if path and not path.startswith("/"):
             raise ValueError("The stacks folder is a path inside this container, like /stacks")
         durl = str(body.get("docker_url", "")).strip()
+        if not durl and not path:
+            raise ValueError("Add the Docker socket proxy address, like http://192.168.1.20:2375")
         if durl and urlparse(durl).scheme not in ("http", "https", "tcp", "unix"):
-            raise ValueError("Docker address looks like http://socket-proxy:2375 (or leave it empty)")
+            raise ValueError("Docker address looks like http://192.168.1.20:2375")
         s.update(stacks_path=path, docker_url=durl)
     elif kind == "proxmox":
         url = str(body.get("url", "")).strip().rstrip("/")
@@ -215,7 +217,7 @@ class Hub:
         p.want = True
         if s["kind"] in ("remote", "proxmox", "dockge"):
             if s["kind"] == "dockge":
-                p.detail = "built in, read-only: " + s["stacks_path"]
+                p.detail = "built in, read-only: " + (s.get("docker_url") or s.get("stacks_path"))
             else:
                 p.detail = ("built in, read-only: " if s["kind"] == "proxmox" else "passed through to ") + urlparse(s["url"]).netloc
             p.state = "running"

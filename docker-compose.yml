@@ -9,12 +9,11 @@ services:
       - APP_PASSWORD=change-me
     volumes:
       - /apps/claudehomelab:/config
-      - /opt/stacks:/stacks:ro   # your Dockge stacks, for the Dockge server
     ports:
       - 8099:8099
     restart: unless-stopped
 
-  # Optional: lets the Dockge server see container status and logs. Read-only.
+  # Optional, for the Dockge server: read-only view of this machine's Docker.
   socket-proxy:
     image: tecnativa/docker-socket-proxy:latest
     container_name: socket-proxy

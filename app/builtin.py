@@ -1,4 +1,4 @@
-"""MCP over HTTP for the servers built into the app (proxmox.py, komodo.py).
+"""MCP over HTTP for the servers built into the app (proxmox.py, komodo.py, pancakeslicer.py).
 
 Each module has NAME, INSTRUCTIONS, TOOLS, Error, call(cfg, tool, args) and check(cfg).
 Answers are plain JSON, with no sessions and no streaming.

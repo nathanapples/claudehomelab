@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.5.0 (2026-12-13)
+
+- Built-in read-only PancakeSlicer server: saved printers, live printer status, and slice jobs with their checks, through PancakeSlicer's own API with a read-only token.
+
 ## 2.4.0 (2026-12-13)
 
 - Built-in read-only Komodo server: servers, stacks, deployments, containers and logs across every server Komodo manages, through Komodo's API with a read-only service user.

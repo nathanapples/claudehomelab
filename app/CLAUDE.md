@@ -8,6 +8,7 @@ This is the working folder for Claude Code running in the claudehomelab containe
 - **Proxmox** (MCP server, if added): read-only. Start with `list_resources`; the token can't change anything.
 - **Other API keys**: extra environment variables on the container, such as `HOMEASSISTANT_TOKEN`. Use them with `curl`, GET only unless asked.
 - **Komodo** (MCP server, if added): servers, stacks, deployments, containers and logs on every server, read-only.
+- **PancakeSlicer** (MCP server, if added): 3D printers, live printer status and slice jobs, read-only.
 
 ## Rules
 

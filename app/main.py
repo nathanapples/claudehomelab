@@ -27,10 +27,11 @@ from urllib.parse import urlparse, parse_qs
 
 import builtin
 import komodo
+import pancakeslicer
 import proxmox
 import rc
 
-BUILTIN = {"proxmox": proxmox, "komodo": komodo}
+BUILTIN = {"proxmox": proxmox, "komodo": komodo, "pancakeslicer": pancakeslicer}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("CONFIG_DIR", "/config")
@@ -61,6 +62,8 @@ PRESETS = [
      "token_secret": "", "verify_tls": False, "description": "Proxmox nodes, VMs, containers, storage, backups and tasks (read-only)"},
     {"name": "komodo", "kind": "komodo", "url": "http://192.168.1.5:9120", "api_key": "", "api_secret": "",
      "verify_tls": True, "description": "Komodo servers, stacks, deployments, containers and logs (read-only)"},
+    {"name": "pancakeslicer", "kind": "pancakeslicer", "url": "http://192.168.1.5:6868", "token": "",
+     "description": "PancakeSlicer printers, printer status and slice jobs (read-only)"},
     {"name": "dozzle", "kind": "remote", "url": "http://dozzle:8080/api/mcp", "token": "",
      "description": "Dozzle's own MCP server: containers and logs on every host Dozzle watches"},
 ]
@@ -101,8 +104,8 @@ def clean(body, old=None):
     if not NAME_RE.match(name):
         raise ValueError("Name must be lowercase letters, digits, - or _, up to 40 characters")
     kind = body.get("kind", "stdio")
-    if kind not in ("stdio", "remote", "proxmox", "komodo"):
-        raise ValueError("Kind must be stdio, remote, proxmox or komodo")
+    if kind not in ("stdio", "remote", "proxmox", "komodo", "pancakeslicer"):
+        raise ValueError("Kind must be stdio, remote, proxmox, komodo or pancakeslicer")
     s = {"name": name, "kind": kind, "enabled": bool(body.get("enabled", True)),
          "description": str(body.get("description", ""))[:200]}
     old = old or {}
@@ -133,6 +136,12 @@ def clean(body, old=None):
         if not key or not sec:
             raise ValueError("Paste the API key and secret from Komodo")
         s.update(url=url, api_key=key, api_secret=sec)
+    elif kind == "pancakeslicer":
+        url = str(body.get("url", "")).strip().rstrip("/")
+        if urlparse(url).scheme not in ("http", "https"):
+            raise ValueError("PancakeSlicer needs its address, for example http://192.168.1.5:6868")
+        tok = str(body.get("token", "")).strip()
+        s.update(url=url, token=old.get("token", "") if tok == MASK else tok)
     elif kind == "proxmox":
         url = str(body.get("url", "")).strip().rstrip("/")
         if urlparse(url).scheme not in ("http", "https"):

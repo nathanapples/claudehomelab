@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.1.1 (2026-12-13)
+
+- The Remote Control log no longer fills up with the same lines every second. Claude Code redraws its status screen constantly; now each line shows once, and again only after a disconnect or restart.
+
 ## 2.1.0 (2026-12-13)
 
 - Built-in read-only Proxmox server. Add it from the page with your Proxmox address and a PVEAuditor API token. It only sends GET requests, and gives Claude tools for resources, nodes, VMs and containers, storage, backups, snapshots and tasks.

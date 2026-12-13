@@ -134,6 +134,7 @@ class Supervisor:
     def __init__(self):
         self.lock = threading.Lock()
         self.lines = deque(maxlen=400)
+        self.seen = {}
         self.restart_event = threading.Event()
         self.login_event = threading.Event()
         self.master = None
@@ -176,8 +177,19 @@ class Supervisor:
         line = line.strip()
         if not line:
             return
-        self.log(line)
         self.set(last_output_at=now())
+        # Claude Code redraws its status screen every second. Log a line only the first
+        # time it shows up, until something changes the picture (a disconnect or a restart).
+        key = re.sub(r"[^\w:/.?=&%-]+", " ", line).strip()
+        if DISCONNECT_HINT.search(line):
+            self.seen.clear()
+        if key and now() - self.seen.get(key, 0) < 600:
+            self.seen[key] = now()
+        else:
+            if len(self.seen) > 500:
+                self.seen.clear()
+            self.seen[key] = now()
+            self.log(line)
         if CONNECTED_HINT.search(line):
             self.set(last_link_at=now())
             if self.mode == "rc" and self.s.get("state") == "running":
@@ -238,6 +250,7 @@ class Supervisor:
         os.close(slave)
         self.child = p
         self.master = master
+        self.seen.clear()
         started = now()
         if mode == "rc":
             self.set(state="running", detail="Remote Control process is running", pid=p.pid,

@@ -1,16 +1,17 @@
 # Changelog
 
+## 2.0.0
+
+- Now one image (`ghcr.io/nathanapples/claudehomelab`) with a short compose file. Settings live in `/config`; the generated compose file and `.env` slots are gone.
+- Web page to add, edit, start, stop and delete MCP servers: commands run with `npx` or `uvx`, or remote MCP URLs. Shows status, logs and tools, with presets.
+- Every server is at `/mcp/<name>`, protected by `APP_PASSWORD`. A Connect tab shows the Claude Code and Claude Desktop setup.
+- Remote Control is a tab on the same page, and gets every enabled server automatically.
+- Dozzle and other MCP servers are added from the page instead of `.env`.
+
 ## 1.1.0
 
-- Setup no longer needs the container terminal. The status page has a Sign in button, shows the sign-in link, takes the code, and shows Claude Code's one-time questions with Yes and No buttons.
-- Sign in again button for switching accounts.
-- The page stops reloading itself while it waits for you.
+- Setup no longer needs the container terminal: sign in and answer Claude Code's questions from the status page.
 
 ## 1.0.0
 
-First release. Not yet tested on a real host.
-
-- One container that keeps Claude Code Remote Control running, with a status page, a Docker healthcheck, and Restart and Pause buttons.
-- Optional local tools set in `.env`: Dozzle's MCP server, the Proxmox API through a read-only token (`pve` command), up to five other MCP servers over HTTP, and any extra API keys.
-- Optional DNS server setting and an optional read-only view of the host's own Docker.
-- The status page shows the stack version and the Claude Code version, and checks GitHub twice a day for a newer release.
+First release. One container that keeps Claude Code Remote Control running, with a status page.

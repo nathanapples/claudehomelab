@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>claudehomelab</title>
+<style>
+:root{--bg:#f6f6f4;--card:#fff;--fg:#1d1d1b;--mut:#6b6b66;--line:#0000001a;--acc:#c15f3c;--ok:#2e7d32;--warn:#ef6c00;--bad:#c62828;--idle:#78786f}
+@media (prefers-color-scheme:dark){:root{--bg:#151514;--card:#1f1f1d;--fg:#e8e8e3;--mut:#9a9a92;--line:#ffffff1f}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
+header h1{font-size:17px;margin:0}
+header .ver{color:var(--mut);font-size:12px}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;padding:6px 12px;border-radius:6px;color:var(--mut);font:inherit;cursor:pointer}
+nav button.on{background:var(--bg);color:var(--fg);font-weight:600}
+main{max-width:1000px;margin:20px auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.grow{flex:1;min-width:200px}
+.name{font-weight:600;font-size:16px}
+.mut{color:var(--mut);font-size:13px}
+code,pre{font:12.5px ui-monospace,Menlo,monospace}
+code{background:var(--bg);padding:1px 5px;border-radius:4px;word-break:break-all}
+pre{background:var(--bg);padding:10px;border-radius:6px;overflow:auto;max-height:60vh;white-space:pre-wrap;margin:8px 0}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;background:var(--idle)}
+.b-running{background:var(--ok)}.b-starting,.b-restarting,.b-signing_in{background:var(--warn)}.b-crashed,.b-failed,.b-needs_setup{background:var(--bad)}
+button.btn,a.btn{font:inherit;font-size:13px;padding:5px 11px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;text-decoration:none}
+button.btn:hover{border-color:var(--mut)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.danger{color:var(--bad)}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 3px}
+input,select,textarea{width:100%;font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+textarea{font:13px ui-monospace,Menlo,monospace;min-height:70px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);width:min(680px,94vw);padding:18px}
+dialog::backdrop{background:#0006}
+.err{color:var(--bad);font-size:13px;min-height:1em}
+table{width:100%;border-collapse:collapse}td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{color:var(--mut);width:200px}
+.hidden{display:none}
+.empty{text-align:center;color:var(--mut);padding:40px}
+</style>
+</head>
+<body>
+<header>
+  <h1>claudehomelab</h1><span class="ver">__VERSION__</span>
+  <nav id="tabs">
+    <button data-tab="servers" class="on">MCP servers</button>
+    <button data-tab="rc" id="rcTab" class="hidden">Remote Control</button>
+    <button data-tab="connect">Connect</button>
+  </nav>
+</header>
+
+<main>
+  <section id="servers">
+    <div class="row" style="margin-bottom:12px"><div class="grow mut">Each server is reachable at <code><span id="baseHint"></span>/mcp/NAME</code></div>
+      <button class="btn pri" onclick="openEdit()">Add server</button></div>
+    <div id="list"></div>
+  </section>
+
+  <section id="rc" class="hidden">
+    <div class="card">
+      <div class="row"><span class="name">Remote Control</span><span id="rcBadge" class="badge"></span></div>
+      <p id="rcDetail" class="mut"></p>
+      <div id="rcPanel"></div>
+      <div class="row">
+        <button class="btn" onclick="rcPost('restart')">Restart</button>
+        <button class="btn" id="rcPause" onclick="rcPost(this.dataset.a)">Pause</button>
+        <button class="btn" onclick="rcPost('signin')">Sign in again</button>
+      </div>
+    </div>
+    <div class="card"><table id="rcInfo"></table></div>
+    <div class="card"><b>Recent output</b><pre id="rcLog"></pre></div>
+  </section>
+
+  <section id="connect" class="hidden">
+    <div class="card">
+      <p>Use your <code>APP_PASSWORD</code> wherever it says <code>YOUR_PASSWORD</code>. Leave the header out if no password is set.</p>
+      <p class="mut">The Remote Control session in this container gets every enabled server on its own.</p>
+    </div>
+    <div id="connectList"></div>
+  </section>
+</main>
+
+<dialog id="edit">
+  <form id="editForm" onsubmit="saveEdit(event)">
+    <div class="row"><b class="grow" id="editTitle">Add server</b>
+      <select id="preset" style="width:auto" onchange="usePreset()"><option value="">Start from a preset...</option></select></div>
+    <label>Name (used in the address and in Claude)</label><input id="f_name" required pattern="[a-z0-9][a-z0-9_\-]{0,39}">
+    <label>Type</label>
+    <select id="f_kind" onchange="kindChanged()"><option value="stdio">Run a command here (npx, uvx, ...)</option><option value="remote">Remote MCP server (URL)</option></select>
+    <div id="stdioFields">
+      <label>Command</label><input id="f_command" placeholder="npx">
+      <label>Arguments</label><input id="f_args" placeholder="-y @modelcontextprotocol/server-memory">
+      <label>Environment variables, one KEY=value per line</label><textarea id="f_env" placeholder="API_KEY=..."></textarea>
+    </div>
+    <div id="remoteFields" class="hidden">
+      <label>URL</label><input id="f_url" placeholder="http://dozzle:8080/api/mcp">
+      <label>Token (optional)</label><input id="f_token" autocomplete="off">
+      <label>Header for the token</label><input id="f_header" placeholder="Authorization (sent as Bearer TOKEN)">
+    </div>
+    <label>Description</label><input id="f_description">
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_enabled" checked style="width:auto"> Start it now and when the container starts</label>
+    <p class="err" id="editErr"></p>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" onclick="edit.close()">Cancel</button><button class="btn pri">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="view">
+  <div class="row"><b class="grow" id="viewTitle"></b><button class="btn" onclick="closeView()">Close</button></div>
+  <div id="viewBody"></div>
+</dialog>
+
+<dialog id="login">
+  <form onsubmit="doLogin(event)">
+    <b>claudehomelab</b>
+    <label>Password (APP_PASSWORD)</label><input type="password" id="pw" autofocus>
+    <p class="err" id="loginErr"></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn pri">Sign in</button></div>
+  </form>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let info = {}, servers = [], presets = [], tab = "servers", editing = null, viewTimer = null;
+const base = () => info.public_url || location.origin;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  if (r.status === 401 && path !== "/api/login") { if (!$("#login").open) $("#login").showModal(); throw new Error("login"); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  try { await api("/api/login", {method: "POST", body: JSON.stringify({password: $("#pw").value})}); $("#login").close(); start(); }
+  catch (err) { $("#loginErr").textContent = err.message; }
+}
+
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  ["servers", "rc", "connect"].forEach(id => $("#" + id).classList.toggle("hidden", id !== tab));
+  refresh();
+});
+
+function quoteArg(a) { return /^[\w@%+=:,./-]+$/.test(a) ? a : "'" + a.replace(/'/g, "'\\''") + "'"; }
+function uptime(s) { if (!s) return ""; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : `${m}m ${s % 60}s`; }
+
+function renderServers() {
+  $("#baseHint").textContent = base();
+  if (!servers.length) { $("#list").innerHTML = `<div class="card empty">No MCP servers yet. Press <b>Add server</b> and start from a preset.</div>`; return; }
+  $("#list").innerHTML = servers.map(s => {
+    const st = s.status, running = ["running", "starting"].includes(st.state);
+    const what = s.kind === "remote" ? esc(s.url) : esc([s.command, ...(s.args || [])].map(quoteArg).join(" "));
+    return `<div class="card"><div class="row">
+      <div class="grow"><span class="name">${esc(s.name)}</span> <span class="badge b-${st.state}">${st.state}</span>
+        ${st.state === "running" && st.uptime ? `<span class="mut">for ${uptime(st.uptime)}</span>` : ""}
+        ${st.restarts ? `<span class="mut">&middot; ${st.restarts} restart${st.restarts > 1 ? "s" : ""}</span>` : ""}
+        <div class="mut">${esc(s.description)}</div>
+        <div class="mut"><code>${what}</code></div>
+        ${st.detail ? `<div class="mut">${esc(st.detail)}</div>` : ""}</div>
+      <div class="row">
+        ${running ? `<button class="btn" onclick="act('${s.name}','stop')">Stop</button><button class="btn" onclick="act('${s.name}','restart')">Restart</button>`
+                  : `<button class="btn pri" onclick="act('${s.name}','start')">Start</button>`}
+        <button class="btn" onclick="showTools('${s.name}')">Tools</button>
+        ${s.kind === "stdio" ? `<button class="btn" onclick="showLogs('${s.name}')">Logs</button>` : ""}
+        <button class="btn" onclick="openEdit('${s.name}')">Edit</button>
+        <button class="btn danger" onclick="del('${s.name}')">Delete</button>
+      </div></div></div>`;
+  }).join("");
+}
+
+function renderConnect() {
+  const on = servers.filter(s => s.enabled);
+  if (!on.length) { $("#connectList").innerHTML = `<div class="card empty">Start a server first.</div>`; return; }
+  const hdr = info.password_set;
+  $("#connectList").innerHTML = on.map(s => {
+    const url = `${base()}/mcp/${s.name}`;
+    const cc = `claude mcp add --transport http ${s.name} ${url}` + (hdr ? ` --header "Authorization: Bearer YOUR_PASSWORD"` : "");
+    const args = ["mcp-remote", url, "--allow-http", "--no-oauth"].concat(hdr ? ["--header", "Authorization:${AUTH}"] : []);
+    const desk = {mcpServers: {[s.name]: Object.assign({command: "npx", args}, hdr ? {env: {AUTH: "Bearer YOUR_PASSWORD"}} : {})}};
+    return `<div class="card"><span class="name">${esc(s.name)}</span> <code>${esc(url)}</code>
+      <label>Claude Code</label><pre>${esc(cc)}</pre>
+      <label>Claude Desktop (claude_desktop_config.json, needs Node.js on that computer)</label><pre>${esc(JSON.stringify(desk, null, 2))}</pre></div>`;
+  }).join("");
+}
+
+async function act(name, action) {
+  try { await api(`/api/servers/${name}/${action}`, {method: "POST"}); } catch (e) { if (e.message !== "login") alert(e.message); }
+  refresh();
+}
+async function del(name) {
+  if (!confirm(`Delete ${name}? Its settings are removed.`)) return;
+  await api(`/api/servers/${name}`, {method: "DELETE"}).catch(e => alert(e.message));
+  refresh();
+}
+
+function kindChanged() {
+  const r = $("#f_kind").value === "remote";
+  $("#stdioFields").classList.toggle("hidden", r); $("#remoteFields").classList.toggle("hidden", !r);
+}
+function fill(s) {
+  $("#f_name").value = s.name || ""; $("#f_kind").value = s.kind || "stdio";
+  $("#f_command").value = s.command || ""; $("#f_args").value = (s.args || []).map(quoteArg).join(" ");
+  $("#f_env").value = Object.entries(s.env || {}).map(([k, v]) => `${k}=${v}`).join("\n");
+  $("#f_url").value = s.url || ""; $("#f_token").value = s.token || ""; $("#f_header").value = s.header && s.header !== "Authorization" ? s.header : "";
+  $("#f_description").value = s.description || ""; $("#f_enabled").checked = s.enabled !== false;
+  kindChanged();
+}
+function openEdit(name) {
+  editing = name || null;
+  $("#editTitle").textContent = name ? `Edit ${name}` : "Add server";
+  $("#preset").classList.toggle("hidden", !!name);
+  $("#f_name").disabled = !!name; $("#editErr").textContent = ""; $("#preset").value = "";
+  fill(name ? servers.find(s => s.name === name) : {});
+  $("#edit").showModal();
+}
+function usePreset() { const p = presets.find(p => p.name === $("#preset").value); if (p) fill(p); }
+async function saveEdit(e) {
+  e.preventDefault();
+  const env = {};
+  $("#f_env").value.split("\n").map(l => l.trim()).filter(Boolean).forEach(l => { const i = l.indexOf("="); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1); });
+  const body = {name: $("#f_name").value.trim(), kind: $("#f_kind").value, command: $("#f_command").value.trim(), args: $("#f_args").value,
+    env, url: $("#f_url").value.trim(), token: $("#f_token").value, header: $("#f_header").value.trim(),
+    description: $("#f_description").value, enabled: $("#f_enabled").checked};
+  try {
+    await api(editing ? `/api/servers/${editing}` : "/api/servers", {method: editing ? "PUT" : "POST", body: JSON.stringify(body)});
+    $("#edit").close(); refresh();
+  } catch (err) { $("#editErr").textContent = err.message; }
+}
+
+function closeView() { clearInterval(viewTimer); $("#view").close(); }
+$("#view").addEventListener("close", () => clearInterval(viewTimer));
+async function showLogs(name) {
+  $("#viewTitle").textContent = `${name} logs`; $("#viewBody").innerHTML = `<pre id="logPre">Loading...</pre>`; $("#view").showModal();
+  const load = async () => { const d = await api(`/api/servers/${name}/logs`).catch(() => null); const pre = $("#logPre");
+    if (d && pre) { const end = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20; pre.textContent = d.lines.join("\n") || "(nothing yet)"; if (end) pre.scrollTop = pre.scrollHeight; } };
+  load(); viewTimer = setInterval(load, 2000);
+}
+async function showTools(name) {
+  $("#viewTitle").textContent = `${name} tools`; $("#viewBody").innerHTML = `<p class="mut">Asking the server...</p>`; $("#view").showModal();
+  try {
+    const d = await api(`/api/servers/${name}/tools`);
+    $("#viewBody").innerHTML = `<p class="mut">${esc(d.server.name || "")} ${esc(d.server.version || "")} &middot; ${d.tools.length} tools</p>
+      <table>${d.tools.map(t => `<tr><td><code>${esc(t.name)}</code></td><td>${esc(t.description)}</td></tr>`).join("")}</table>`;
+  } catch (e) { $("#viewBody").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+// ---- Remote Control
+const RC_LABELS = {running: "Running", restarting: "Restarting", needs_setup: "Needs you", paused: "Paused", starting: "Starting", signing_in: "Signing in"};
+let rcTyping = false;
+async function rcPost(action, body) {
+  try { await api(`/api/rc/${action}`, {method: "POST", body: JSON.stringify(body || {})}); } catch (e) { if (e.message !== "login") alert(e.message); }
+  rcTyping = false; refresh();
+}
+function renderRc(s) {
+  $("#rcBadge").textContent = RC_LABELS[s.state] || s.state; $("#rcBadge").className = `badge b-${s.state}`;
+  $("#rcDetail").textContent = s.detail || "";
+  const p = $("#rcPause"); p.dataset.a = s.paused ? "resume" : "pause"; p.textContent = s.paused ? "Resume" : "Pause";
+  if (!rcTyping) {
+    let h = "";
+    if (s.action === "answer") h = `<div class="card"><b>Claude Code is waiting for an answer</b><pre>${esc(s.prompt || "")}</pre>
+      <div class="row"><button class="btn pri" onclick="rcPost('answer',{text:'y'})">Yes</button><button class="btn" onclick="rcPost('answer',{text:'n'})">No</button>
+      <button class="btn" onclick="rcPost('key',{key:'enter'})">Press Enter</button></div>
+      <div class="row" style="margin-top:8px"><input id="rcAns" class="grow" placeholder="Or type another answer" onfocus="rcTyping=true"><button class="btn" onclick="rcPost('answer',{text:$('#rcAns').value})">Send</button></div></div>`;
+    else if (s.action === "signin") h = `<div class="card"><b>Claude Code needs you to sign in</b><p>Press Sign in, then follow the link it shows.</p><button class="btn pri" onclick="rcPost('signin')">Sign in</button></div>`;
+    else if (s.action === "signin_running") h = `<div class="card"><b>Signing in</b>
+      ${s.login_url ? `<p>1. Open this link and sign in with your claude.ai account:<br><a href="${esc(s.login_url)}" target="_blank" rel="noopener">${esc(s.login_url.slice(0, 100))}...</a></p>` : `<p class="mut">Waiting for the sign-in link...</p>`}
+      <p>2. Paste the code it gives you:</p><div class="row"><input id="rcCode" class="grow" autocomplete="off" onfocus="rcTyping=true"><button class="btn pri" onclick="rcPost('answer',{text:$('#rcCode').value})">Send code</button></div>
+      <pre>${esc(s.partial || "")}</pre><button class="btn" onclick="rcPost('key',{key:'ctrl-c'})">Cancel sign-in</button></div>`;
+    $("#rcPanel").innerHTML = h;
+  }
+  const t = x => x ? new Date(x * 1000).toLocaleString() : "never";
+  $("#rcInfo").innerHTML = [
+    ["Session name", esc(s.name)], ["Running for", s.uptime ? uptime(Math.floor(s.uptime)) : "not running"],
+    ["Restarts", s.restarts], ["Last exit", s.last_exit_at ? `code ${s.last_exit_code} at ${t(s.last_exit_at)}` : "none yet"],
+    ["Last session link seen", t(s.last_link_at)], ["MCP servers Claude has", esc((s.local_tools || []).join(", ") || "none")],
+    ["Claude Code version", esc(s.claude_version || "checking...")]].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");
+  const pre = $("#rcLog"), end = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+  pre.textContent = (s.log_tail || []).join("\n") || "(no output yet)"; if (end) pre.scrollTop = pre.scrollHeight;
+}
+
+async function refresh() {
+  try {
+    if (tab === "rc") return renderRc(await api("/api/rc"));
+    servers = await api("/api/servers");
+    tab === "connect" ? renderConnect() : renderServers();
+  } catch (e) { /* login dialog or a passing error */ }
+}
+
+async function start() {
+  try {
+    info = await api("/api/info");
+    presets = await api("/api/presets");
+    $("#preset").innerHTML = `<option value="">Start from a preset...</option>` + presets.map(p => `<option value="${esc(p.name)}">${esc(p.name)}: ${esc(p.description)}</option>`).join("");
+    $("#rcTab").classList.toggle("hidden", !info.remote_control);
+    refresh();
+  } catch (e) {}
+}
+start();
+setInterval(() => { if (!document.hidden && !$("#edit").open) refresh(); }, 4000);
+</script>
+</body>
+</html>

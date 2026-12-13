@@ -1,0 +1,15 @@
+services:
+  claudehomelab:
+    image: ghcr.io/nathanapples/claudehomelab:latest
+    container_name: claudehomelab
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Denver
+      - APP_PASSWORD=change-me
+    volumes:
+      - /apps/claudehomelab:/config
+      # - /opt/stacks:/config/workspace/stacks:ro   # lets Claude read your compose stacks
+    ports:
+      - 8099:8099
+    restart: unless-stopped

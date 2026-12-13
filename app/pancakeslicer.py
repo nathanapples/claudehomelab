@@ -1,7 +1,8 @@
-"""Built-in, read-only PancakeSlicer server.
+"""Built-in PancakeSlicer server.
 
-Only sends GET requests to PancakeSlicer's API (/api/v1). If PancakeSlicer uses tokens,
-give it one with only the read scope, so PancakeSlicer itself refuses any change.
+Read-only (GET requests to /api/v1) unless the connection has "allow printing" on, which adds
+sending a finished slice to a printer and pausing, resuming or stopping a print. With tokens,
+use the read scope, or the print scope when printing is allowed.
 """
 import json
 import ssl
@@ -11,8 +12,8 @@ import urllib.request
 
 NAME = "claudehomelab-pancakeslicer"
 INSTRUCTIONS = ("Read-only access to PancakeSlicer, a 3D printing slicer: saved printers and their live status, "
-                "and slice jobs with their results. Start with list_printers or list_slices. Nothing here can "
-                "slice, print or change anything.")
+                "and slice jobs with their results. Start with list_printers or list_slices. If printing is allowed, "
+                "send_to_printer and printer_control are there too: always ask the user before using them.")
 
 
 def schema(props=None, required=None):
@@ -36,18 +37,34 @@ TOOLS = [
 ]
 for t in TOOLS:
     t["annotations"] = {"readOnlyHint": True, "openWorldHint": False}
+PRINTER = {"type": "string", "description": "Printer ID or name from list_printers"}
+PRINT_TOOLS = [
+    {"name": "send_to_printer", "description": "Send a finished slice to a printer and start it. Ask the user first.",
+     "inputSchema": schema({"id": ID, "printer": PRINTER, "start": {"type": "boolean", "default": True}}, ["id", "printer"]),
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}},
+    {"name": "printer_control", "description": "Pause, resume or stop the print on a printer. Ask the user first.",
+     "inputSchema": schema({"printer": PRINTER, "action": {"type": "string", "enum": ["pause", "resume", "stop"]}}, ["printer", "action"]),
+     "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}},
+]
+
+
+def tools(cfg):
+    return TOOLS + (PRINT_TOOLS if cfg.get("allow_print") else [])
 
 
 class Error(Exception):
     pass
 
 
-def get(cfg, path):
+def get(cfg, path, body=None):
     url = cfg["url"].rstrip("/") + "/api/v1" + path
     headers = {"Accept": "application/json"}
     if cfg.get("token"):
         headers["Authorization"] = "Bearer " + cfg["token"]
-    req = urllib.request.Request(url, headers=headers)
+    data = None
+    if body is not None:
+        data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
+    req = urllib.request.Request(url, data=data, method="POST" if data else "GET", headers=headers)
     ctx = None
     if not cfg.get("verify_tls", True):
         ctx = ssl.create_default_context()
@@ -55,10 +72,12 @@ def get(cfg, path):
         ctx.verify_mode = ssl.CERT_NONE
     try:
         with urllib.request.urlopen(req, timeout=60, context=ctx) as r:
-            body = r.read(5_000_000)
+            out = r.read(5_000_000)
+            if not out:
+                return {"ok": True}
             if "json" not in r.headers.get("Content-Type", ""):
-                return body.decode("utf-8", "replace")[:20000]
-            return json.loads(body or b"null")
+                return out.decode("utf-8", "replace")[:20000]
+            return json.loads(out)
     except urllib.error.HTTPError as e:
         detail = e.read(300).decode("utf-8", "replace")
         raise Error(f"PancakeSlicer answered {e.code}: {detail}")
@@ -97,6 +116,15 @@ def call(cfg, name, a):
         if ".." in path or "/tokens" in path or path.endswith(("/gcode", "/moves", "/render", "/events")):
             raise Error("that path isn't allowed here")
         return get(cfg, path)
+    if name in ("send_to_printer", "printer_control") and not cfg.get("allow_print"):
+        raise Error("printing isn't allowed for this connection (turn it on in claudehomelab)")
+    if name == "send_to_printer":
+        pid = printer_id(cfg, str(a["printer"]))
+        return get(cfg, f"/slices/{q(a['id'])}/send", {"printer": pid, "start": a.get("start", True) is not False})
+    if name == "printer_control":
+        if a.get("action") not in ("pause", "resume", "stop"):
+            raise Error("action must be pause, resume or stop")
+        return get(cfg, f"/printer-connections/{q(printer_id(cfg, str(a['printer'])))}/control", {"action": a["action"]})
     raise Error(f"unknown tool {name}")
 
 

@@ -63,7 +63,7 @@ PRESETS = [
     {"name": "komodo", "kind": "komodo", "url": "http://192.168.1.5:9120", "api_key": "", "api_secret": "",
      "verify_tls": True, "description": "Komodo servers, stacks, deployments, containers and logs (read-only)"},
     {"name": "pancakeslicer", "kind": "pancakeslicer", "url": "http://192.168.1.5:6868", "token": "",
-     "description": "PancakeSlicer printers, printer status and slice jobs (read-only)"},
+     "description": "PancakeSlicer printers, printer status and slice jobs"},
     {"name": "dozzle", "kind": "remote", "url": "http://dozzle:8080/api/mcp", "token": "",
      "description": "Dozzle's own MCP server: containers and logs on every host Dozzle watches"},
 ]
@@ -141,7 +141,7 @@ def clean(body, old=None):
         if urlparse(url).scheme not in ("http", "https"):
             raise ValueError("PancakeSlicer needs its address, for example http://192.168.1.5:6868")
         tok = str(body.get("token", "")).strip()
-        s.update(url=url, token=old.get("token", "") if tok == MASK else tok)
+        s.update(url=url, token=old.get("token", "") if tok == MASK else tok, allow_print=bool(body.get("allow_print")))
     elif kind == "proxmox":
         url = str(body.get("url", "")).strip().rstrip("/")
         if urlparse(url).scheme not in ("http", "https"):
@@ -593,8 +593,9 @@ class Handler(BaseHTTPRequestHandler):
                     found = mod.check(s)
                 except (mod.Error, OSError, ValueError) as e:
                     return self.send(502, {"error": str(e)})
-                return self.send(200, {"server": {"name": f"Read-only {s['kind'].capitalize()}", "version": "found " + found},
-                                       "tools": [{"name": t["name"], "description": t["description"]} for t in mod.TOOLS]})
+                return self.send(200, {"server": {"name": f"Built-in {s['kind'].capitalize()}", "version": "found " + found},
+                                       "tools": [{"name": t["name"], "description": t["description"]}
+                                                 for t in (mod.tools(s) if hasattr(mod, "tools") else mod.TOOLS)]})
             if action == "tools" and method == "GET":
                 try:
                     return self.send(200, rpc_list_tools(HUB, name))

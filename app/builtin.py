@@ -24,7 +24,7 @@ def handle(mod, cfg, msg, version="dev"):
     if method == "ping":
         return ok({})
     if method == "tools/list":
-        return ok({"tools": mod.TOOLS})
+        return ok({"tools": mod.tools(cfg) if hasattr(mod, "tools") else mod.TOOLS})
     if method == "tools/call":
         name, args = params.get("name"), params.get("arguments") or {}
         try:

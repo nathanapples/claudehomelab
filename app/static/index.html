@@ -92,7 +92,7 @@ details.help pre{background:var(--card)}
       <select id="preset" style="width:auto" onchange="usePreset()"><option value="">Start from a preset...</option></select></div>
     <label>Name (used in the address and in Claude)</label><input id="f_name" required pattern="[a-z0-9][a-z0-9_\-]{0,39}">
     <label>Type</label>
-    <select id="f_kind" onchange="kindChanged()"><option value="stdio">Run a command here (npx, uvx, ...)</option><option value="remote">Remote MCP server (URL)</option><option value="proxmox">Proxmox, read-only (built in)</option><option value="komodo">Komodo, read-only (built in)</option><option value="pancakeslicer">PancakeSlicer, read-only (built in)</option></select>
+    <select id="f_kind" onchange="kindChanged()"><option value="stdio">Run a command here (npx, uvx, ...)</option><option value="remote">Remote MCP server (URL)</option><option value="proxmox">Proxmox, read-only (built in)</option><option value="komodo">Komodo, read-only (built in)</option><option value="pancakeslicer">PancakeSlicer (built in)</option></select>
     <div id="stdioFields">
       <label>Command</label><input id="f_command" placeholder="npx">
       <label>Arguments</label><input id="f_args" placeholder="-y @modelcontextprotocol/server-memory">
@@ -127,11 +127,12 @@ pveum aclmod / -token 'claude@pve!homelab' -role PVEAuditor</pre>
     </div>
     <div id="pancakeFields" class="hidden">
       <details class="help" open><summary>How to set up PancakeSlicer</summary>
-        <p>If PancakeSlicer doesn't use tokens, just enter its address. If it does, make a read-only token on its host and paste what it prints (add <code>--token</code> with your admin token if it asks):</p>
+        <p>If PancakeSlicer doesn't use tokens, just enter its address. If it does, make a token on its host and paste what it prints (add <code>--token</code> with your admin token if it asks). Use <code>--scopes print</code> instead if you allow printing.</p>
         <pre>docker exec pancakeslicer /app/engine/orca-webapp-server token create --name claude --scopes read</pre>
       </details>
       <label>PancakeSlicer address</label><input id="f_pancake_url" placeholder="http://192.168.1.5:6868">
       <label>Token (only if PancakeSlicer uses tokens)</label><input id="f_pancake_token" autocomplete="off">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_allow_print" style="width:auto"> Allow printing (Claude can send slices to a printer and pause, resume or stop prints)</label>
     </div>
     <label>Description</label><input id="f_description">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_enabled" checked style="width:auto"> Start it now and when the container starts</label>
@@ -248,7 +249,7 @@ function fill(s) {
   $("#f_pve_url").value = s.kind === "proxmox" ? s.url || "" : ""; $("#f_token_id").value = s.token_id || "";
   $("#f_token_secret").value = s.token_secret || ""; $("#f_verify_tls").checked = !!s.verify_tls;
   $("#f_komodo_url").value = s.kind === "komodo" ? s.url || "" : ""; $("#f_api_key").value = s.api_key || ""; $("#f_api_secret").value = s.api_secret || "";
-  $("#f_pancake_url").value = s.kind === "pancakeslicer" ? s.url || "" : ""; $("#f_pancake_token").value = s.kind === "pancakeslicer" ? s.token || "" : "";
+  $("#f_pancake_url").value = s.kind === "pancakeslicer" ? s.url || "" : ""; $("#f_pancake_token").value = s.kind === "pancakeslicer" ? s.token || "" : ""; $("#f_allow_print").checked = !!s.allow_print;
   $("#f_description").value = s.description || ""; $("#f_enabled").checked = s.enabled !== false;
   kindChanged();
 }
@@ -269,7 +270,7 @@ async function saveEdit(e) {
   const body = {name: $("#f_name").value.trim(), kind: $("#f_kind").value, command: $("#f_command").value.trim(), args: $("#f_args").value,
     env, url: ({proxmox: $("#f_pve_url"), komodo: $("#f_komodo_url"), pancakeslicer: $("#f_pancake_url")}[$("#f_kind").value] || $("#f_url")).value.trim(),
     api_key: $("#f_api_key").value.trim(), api_secret: $("#f_api_secret").value, 
-    token_id: $("#f_token_id").value.trim(), token_secret: $("#f_token_secret").value, verify_tls: $("#f_verify_tls").checked, token: ($("#f_kind").value === "pancakeslicer" ? $("#f_pancake_token") : $("#f_token")).value, header: $("#f_header").value.trim(),
+    token_id: $("#f_token_id").value.trim(), token_secret: $("#f_token_secret").value, verify_tls: $("#f_verify_tls").checked, allow_print: $("#f_allow_print").checked, token: ($("#f_kind").value === "pancakeslicer" ? $("#f_pancake_token") : $("#f_token")).value, header: $("#f_header").value.trim(),
     description: $("#f_description").value, enabled: $("#f_enabled").checked};
   try {
     await api(editing ? `/api/servers/${editing}` : "/api/servers", {method: editing ? "PUT" : "POST", body: JSON.stringify(body)});

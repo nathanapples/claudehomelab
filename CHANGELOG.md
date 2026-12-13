@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.6.0 (2026-12-13)
+
+- PancakeSlicer can now print if you allow it: tick "Allow printing" on the connection and Claude can send a finished slice to a printer, and pause, resume or stop a print. It stays read-only by default.
+
 ## 2.5.0 (2026-12-13)
 
 - Built-in read-only PancakeSlicer server: saved printers, live printer status, and slice jobs with their checks, through PancakeSlicer's own API with a read-only token.

@@ -88,7 +88,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 8px;border-bottom:1px s
       <select id="preset" style="width:auto" onchange="usePreset()"><option value="">Start from a preset...</option></select></div>
     <label>Name (used in the address and in Claude)</label><input id="f_name" required pattern="[a-z0-9][a-z0-9_\-]{0,39}">
     <label>Type</label>
-    <select id="f_kind" onchange="kindChanged()"><option value="stdio">Run a command here (npx, uvx, ...)</option><option value="remote">Remote MCP server (URL)</option></select>
+    <select id="f_kind" onchange="kindChanged()"><option value="stdio">Run a command here (npx, uvx, ...)</option><option value="remote">Remote MCP server (URL)</option><option value="proxmox">Proxmox, read-only (built in)</option></select>
     <div id="stdioFields">
       <label>Command</label><input id="f_command" placeholder="npx">
       <label>Arguments</label><input id="f_args" placeholder="-y @modelcontextprotocol/server-memory">
@@ -98,6 +98,13 @@ table{width:100%;border-collapse:collapse}td{padding:5px 8px;border-bottom:1px s
       <label>URL</label><input id="f_url" placeholder="http://dozzle:8080/api/mcp">
       <label>Token (optional)</label><input id="f_token" autocomplete="off">
       <label>Header for the token</label><input id="f_header" placeholder="Authorization (sent as Bearer TOKEN)">
+    </div>
+    <div id="proxmoxFields" class="hidden">
+      <p class="mut">Make an API token in Proxmox with the PVEAuditor role (see the README). This server only ever reads.</p>
+      <label>Proxmox address</label><input id="f_pve_url" placeholder="https://192.168.1.5:8006">
+      <label>Token ID</label><input id="f_token_id" placeholder="claude@pve!homelab">
+      <label>Token secret</label><input id="f_token_secret" autocomplete="off">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_verify_tls" style="width:auto"> Check the certificate (leave off for Proxmox's own self-signed one)</label>
     </div>
     <label>Description</label><input id="f_description">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f_enabled" checked style="width:auto"> Start it now and when the container starts</label>
@@ -155,7 +162,7 @@ function renderServers() {
   if (!servers.length) { $("#list").innerHTML = `<div class="card empty">No MCP servers yet. Press <b>Add server</b> and start from a preset.</div>`; return; }
   $("#list").innerHTML = servers.map(s => {
     const st = s.status, running = ["running", "starting"].includes(st.state);
-    const what = s.kind === "remote" ? esc(s.url) : esc([s.command, ...(s.args || [])].map(quoteArg).join(" "));
+    const what = s.kind !== "stdio" ? esc(s.url) : esc([s.command, ...(s.args || [])].map(quoteArg).join(" "));
     return `<div class="card"><div class="row">
       <div class="grow"><span class="name">${esc(s.name)}</span> <span class="badge b-${st.state}">${st.state}</span>
         ${st.state === "running" && st.uptime ? `<span class="mut">for ${uptime(st.uptime)}</span>` : ""}
@@ -200,14 +207,17 @@ async function del(name) {
 }
 
 function kindChanged() {
-  const r = $("#f_kind").value === "remote";
-  $("#stdioFields").classList.toggle("hidden", r); $("#remoteFields").classList.toggle("hidden", !r);
+  const k = $("#f_kind").value;
+  $("#stdioFields").classList.toggle("hidden", k !== "stdio"); $("#remoteFields").classList.toggle("hidden", k !== "remote");
+  $("#proxmoxFields").classList.toggle("hidden", k !== "proxmox");
 }
 function fill(s) {
   $("#f_name").value = s.name || ""; $("#f_kind").value = s.kind || "stdio";
   $("#f_command").value = s.command || ""; $("#f_args").value = (s.args || []).map(quoteArg).join(" ");
   $("#f_env").value = Object.entries(s.env || {}).map(([k, v]) => `${k}=${v}`).join("\n");
   $("#f_url").value = s.url || ""; $("#f_token").value = s.token || ""; $("#f_header").value = s.header && s.header !== "Authorization" ? s.header : "";
+  $("#f_pve_url").value = s.kind === "proxmox" ? s.url || "" : ""; $("#f_token_id").value = s.token_id || "";
+  $("#f_token_secret").value = s.token_secret || ""; $("#f_verify_tls").checked = !!s.verify_tls;
   $("#f_description").value = s.description || ""; $("#f_enabled").checked = s.enabled !== false;
   kindChanged();
 }
@@ -225,7 +235,8 @@ async function saveEdit(e) {
   const env = {};
   $("#f_env").value.split("\n").map(l => l.trim()).filter(Boolean).forEach(l => { const i = l.indexOf("="); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1); });
   const body = {name: $("#f_name").value.trim(), kind: $("#f_kind").value, command: $("#f_command").value.trim(), args: $("#f_args").value,
-    env, url: $("#f_url").value.trim(), token: $("#f_token").value, header: $("#f_header").value.trim(),
+    env, url: ($("#f_kind").value === "proxmox" ? $("#f_pve_url") : $("#f_url")).value.trim(),
+    token_id: $("#f_token_id").value.trim(), token_secret: $("#f_token_secret").value, verify_tls: $("#f_verify_tls").checked, token: $("#f_token").value, header: $("#f_header").value.trim(),
     description: $("#f_description").value, enabled: $("#f_enabled").checked};
   try {
     await api(editing ? `/api/servers/${editing}` : "/api/servers", {method: editing ? "PUT" : "POST", body: JSON.stringify(body)});

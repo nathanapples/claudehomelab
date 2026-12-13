@@ -27,7 +27,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check the Python code compiles
-        run: python3 -m py_compile app/main.py app/rc.py
+        run: python3 -m py_compile app/*.py
       - id: version
         name: Is this a new version?
         run: |

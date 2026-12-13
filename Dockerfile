@@ -19,8 +19,7 @@ RUN python3 -m venv /opt/tools \
 WORKDIR /app
 COPY app/ ./app/
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh \
-    && printf '#!/bin/sh\nexec python3 /app/app/rc.py pve "$@"\n' > /usr/local/bin/pve && chmod +x /usr/local/bin/pve
+RUN chmod +x /entrypoint.sh
 
 ENV CONFIG_DIR=/config \
     PORT=8099 \

@@ -2,7 +2,6 @@
 
 Started by main.py in a thread when REMOTE_CONTROL isn't false. Signing in and
 Claude Code's one-time questions are answered from the Remote Control tab.
-  python3 rc.py pve PATH   read-only Proxmox API helper (the pve command)
 """
 import json
 import os
@@ -11,7 +10,6 @@ import re
 import select
 import signal
 import subprocess
-import sys
 import threading
 import time
 import fcntl
@@ -127,47 +125,6 @@ def sync_mcp(servers, log=print):
         pass
     log("Claude's MCP servers: " + (", ".join(done) or "none"))
     return done
-
-
-def pve(argv):
-    """Read-only Proxmox API helper: pve /nodes   pve /cluster/resources?type=vm"""
-    import ssl
-    import urllib.request
-    import urllib.error
-    base = os.environ.get("PROXMOX_URL", "").rstrip("/")
-    tid = os.environ.get("PROXMOX_TOKEN_ID", "")
-    secret = os.environ.get("PROXMOX_TOKEN_SECRET", "")
-    if not (base and tid and secret):
-        print("Proxmox isn't set up: PROXMOX_URL, PROXMOX_TOKEN_ID and PROXMOX_TOKEN_SECRET need to be set on the container", file=sys.stderr)
-        return 2
-    if not argv or argv[0] in ("-h", "--help"):
-        print("usage: pve PATH   (GET only), for example: pve /cluster/resources?type=vm")
-        return 0
-    path = argv[0] if argv[0].startswith("/") else "/" + argv[0]
-    if not base.endswith("/api2/json"):
-        base += "/api2/json"
-    req = urllib.request.Request(base + path, method="GET",
-                                 headers={"Authorization": f"PVEAPIToken={tid}={secret}"})
-    ctx = None
-    if os.environ.get("PROXMOX_VERIFY_TLS", "true").lower() in ("0", "false", "no"):
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-    try:
-        with urllib.request.urlopen(req, timeout=30, context=ctx) as r:
-            body = r.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        print(f"Proxmox answered {e.code}: {e.read().decode('utf-8', 'replace')[:500]}", file=sys.stderr)
-        return 1
-    except (urllib.error.URLError, OSError) as e:
-        print(f"Couldn't reach Proxmox: {e}", file=sys.stderr)
-        return 1
-    try:
-        print(json.dumps(json.loads(body).get("data"), indent=2))
-    except ValueError:
-        print(body)
-    return 0
-
 
 
 # ---------------------------------------------------------------- supervisor
@@ -422,8 +379,3 @@ class Supervisor:
         self.kill_child()
 
 
-
-if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "pve":
-        sys.exit(pve(sys.argv[2:]))
-    print("usage: rc.py pve PATH")

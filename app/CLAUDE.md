@@ -5,7 +5,7 @@ This is the working folder for Claude Code running in the claudehomelab containe
 ## What you can reach
 
 - **MCP servers**: `claude mcp list` shows them. They're added and removed in the claudehomelab web page.
-- **Proxmox** (`pve` command, only if `PROXMOX_*` is set): read-only API. For example `pve /cluster/resources?type=vm`, `pve /nodes`, `pve /cluster/tasks`.
+- **Proxmox** (MCP server, if added): read-only. Start with `list_resources`; the token can't change anything.
 - **Other API keys**: extra environment variables on the container, such as `HOMEASSISTANT_TOKEN`. Use them with `curl`, GET only unless asked.
 - `./stacks`, if mounted, holds the host's compose stacks, read-only.
 

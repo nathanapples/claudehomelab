@@ -3,6 +3,7 @@
 Run your local MCP servers in one container, manage them from a web page, and use them from Claude. Nothing is exposed to the internet.
 
 - **MCP servers from a web page.** Add, edit, start, stop and delete servers. Run anything with `npx` or `uvx` (presets for fetch, time, memory, files, git and more), or point at an MCP server that already runs on your network, like Dozzle's. See status, logs and each server's tools.
+- **Read-only Proxmox, built in.** Add your Proxmox address and an API token, and Claude can see nodes, VMs, containers, storage, backups and tasks. It only ever reads, and isn't a third-party server.
 - **One address for Claude.** Every server is at `http://<host>:8099/mcp/<name>`. The Connect tab gives you the `claude mcp add` command for Claude Code and the config for Claude Desktop.
 - **Claude Remote Control built in.** Claude Code runs in the container with every enabled server already added, so you can use it from the Claude app. Sign in from the Remote Control tab.
 
@@ -35,11 +36,23 @@ services:
 | `REMOTE_CONTROL` | true | `false` turns off Claude Remote Control |
 | `RC_NAME` | Homelab | Name the Remote Control session shows in Claude |
 | `PUBLIC_URL` | the page's address | Address to show in the Connect tab, e.g. `http://192.168.1.10:8099` |
-| `PROXMOX_URL` / `PROXMOX_TOKEN_ID` / `PROXMOX_TOKEN_SECRET` / `PROXMOX_VERIFY_TLS` | unset | Optional read-only Proxmox API for Claude (`pve` command). Use a token with the PVEAuditor role |
 
 Any other variable you add (for example `HOMEASSISTANT_TOKEN`) is passed to the MCP servers and to Claude.
 
 Everything lives in `/config`: `servers.json`, Claude's sign-in, the npm and uv caches, and `/config/files` for servers that keep files. To update: `docker compose pull && docker compose up -d`.
+
+## Proxmox
+
+Make a token that can only look, then add a server of type **Proxmox, read-only** with the address (like `https://192.168.1.5:8006`), the token ID and the secret. From a Proxmox shell:
+
+```
+pveum user add claude@pve
+pveum aclmod / -user claude@pve -role PVEAuditor
+pveum user token add claude@pve homelab --privsep 1
+pveum aclmod / -token 'claude@pve!homelab' -role PVEAuditor
+```
+
+Copy the secret it prints; Proxmox shows it only once. The built-in server only sends GET requests, and the PVEAuditor role means Proxmox would refuse a change anyway.
 
 ## Security
 

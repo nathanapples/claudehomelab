@@ -25,6 +25,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+import proxmox
 import rc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,6 +68,8 @@ PRESETS = [
      "description": "Step by step thinking tool"},
     {"name": "everything", "kind": "stdio", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything"],
      "description": "MCP test server with sample tools, good for checking the setup"},
+    {"name": "proxmox", "kind": "proxmox", "url": "https://192.168.1.5:8006", "token_id": "claude@pve!homelab",
+     "token_secret": "", "verify_tls": False, "description": "Read-only Proxmox, built in (needs a PVEAuditor API token)"},
     {"name": "dozzle", "kind": "remote", "url": "http://dozzle:8080/api/mcp", "token": "",
      "description": "Dozzle's built-in MCP server (containers and logs)"},
 ]
@@ -107,8 +110,8 @@ def clean(body, old=None):
     if not NAME_RE.match(name):
         raise ValueError("Name must be lowercase letters, digits, - or _, up to 40 characters")
     kind = body.get("kind", "stdio")
-    if kind not in ("stdio", "remote"):
-        raise ValueError("Kind must be stdio or remote")
+    if kind not in ("stdio", "remote", "proxmox"):
+        raise ValueError("Kind must be stdio, remote or proxmox")
     s = {"name": name, "kind": kind, "enabled": bool(body.get("enabled", True)),
          "description": str(body.get("description", ""))[:200]}
     old = old or {}
@@ -129,6 +132,18 @@ def clean(body, old=None):
             v = str(v)
             env[k] = old.get("env", {}).get(k, "") if v == MASK else v
         s["env"] = env
+    elif kind == "proxmox":
+        url = str(body.get("url", "")).strip().rstrip("/")
+        if urlparse(url).scheme not in ("http", "https"):
+            raise ValueError("Proxmox needs its address, for example https://192.168.1.5:8006")
+        tid = str(body.get("token_id", "")).strip()
+        if not re.match(r"^[^@\s]+@[^!\s]+![^\s]+$", tid):
+            raise ValueError("Token ID looks like claude@pve!homelab")
+        sec = str(body.get("token_secret", "")).strip()
+        sec = old.get("token_secret", "") if sec == MASK else sec
+        if not sec:
+            raise ValueError("Paste the token secret Proxmox showed when you made the token")
+        s.update(url=url, token_id=tid, token_secret=sec, verify_tls=bool(body.get("verify_tls", True)))
     else:
         url = str(body.get("url", "")).strip()
         if urlparse(url).scheme not in ("http", "https"):
@@ -145,8 +160,9 @@ def public(s):
     out = dict(s)
     if "env" in out:
         out["env"] = {k: (MASK if v and SECRET_KEY.search(k) else v) for k, v in out["env"].items()}
-    if out.get("token"):
-        out["token"] = MASK
+    for k in ("token", "token_secret"):
+        if out.get(k):
+            out[k] = MASK
     return out
 
 
@@ -198,8 +214,9 @@ class Hub:
             return
         p = self.proc(name)
         p.want = True
-        if s["kind"] == "remote":
-            p.state, p.detail = "running", "passed through to " + urlparse(s["url"]).netloc
+        if s["kind"] in ("remote", "proxmox"):
+            how = "built in, read-only: " if s["kind"] == "proxmox" else "passed through to "
+            p.state, p.detail = "running", how + urlparse(s["url"]).netloc
             p.started_at = now()
             return
         with self.lock:
@@ -557,6 +574,13 @@ class Handler(BaseHTTPRequestHandler):
             if action == "logs" and method == "GET":
                 p = HUB.procs.get(name)
                 return self.send(200, {"lines": list(p.logs) if p else []})
+            if action == "tools" and method == "GET" and s["kind"] == "proxmox":
+                try:
+                    found = proxmox.check(s)
+                except proxmox.Error as e:
+                    return self.send(502, {"error": str(e)})
+                return self.send(200, {"server": {"name": "Read-only Proxmox", "version": "connected to " + found},
+                                       "tools": [{"name": t["name"], "description": t["description"]} for t in proxmox.TOOLS]})
             if action == "tools" and method == "GET":
                 try:
                     return self.send(200, rpc_list_tools(HUB, name))
@@ -602,7 +626,29 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(200, {"ok": True})
 
     # ---- gateway
+    def builtin(self, method, s):
+        """MCP over HTTP for the built-in Proxmox server: plain JSON answers, no sessions."""
+        if method != "POST":
+            return self.send(405, {"error": "use POST"}, headers={"Allow": "POST"})
+        try:
+            msg = json.loads(self.body() or b"null")
+        except ValueError:
+            return self.send(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+        if isinstance(msg, list):
+            out = [r for r in (proxmox.handle(s, m, VERSION) for m in msg) if r]
+        else:
+            out = proxmox.handle(s, msg, VERSION)
+        if not out:
+            return self.send(202, b"")
+        return self.send(200, out)
+
     def proxy(self, method, name, rest):
+        s = STORE.servers.get(name)
+        if s and s["kind"] == "proxmox":
+            p = HUB.procs.get(name)
+            if not p or p.state != "running":
+                return self.send(503, {"error": f"{name} is stopped"})
+            return self.builtin(method, s)
         t = HUB.target(name)
         if not t:
             known = name in STORE.servers

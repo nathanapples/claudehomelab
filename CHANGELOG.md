@@ -2,6 +2,11 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.4.0 (2026-12-13)
+
+- Built-in read-only Komodo server: servers, stacks, deployments, containers and logs across every server Komodo manages, through Komodo's API with a read-only service user.
+- Dockge support is removed (it had no API and only saw one machine). Delete any Dockge server you added. The socket proxy is no longer needed.
+
 ## 2.3.0 (2026-12-13)
 
 - Dockge no longer needs the stacks folder. It works from a Docker socket proxy alone, so you can add one Dockge server per machine. The stacks folder is optional and only adds compose files.

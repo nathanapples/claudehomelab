@@ -26,11 +26,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 import builtin
-import dockge
+import komodo
 import proxmox
 import rc
 
-BUILTIN = {"proxmox": proxmox, "dockge": dockge}
+BUILTIN = {"proxmox": proxmox, "komodo": komodo}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("CONFIG_DIR", "/config")
@@ -59,8 +59,8 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 PRESETS = [
     {"name": "proxmox", "kind": "proxmox", "url": "https://192.168.1.5:8006", "token_id": "claude@pve!homelab",
      "token_secret": "", "verify_tls": False, "description": "Proxmox nodes, VMs, containers, storage, backups and tasks (read-only)"},
-    {"name": "dockge", "kind": "dockge", "stacks_path": "", "docker_url": "http://socket-proxy:2375",
-     "description": "Stacks, container status and logs on one Docker host (read-only)"},
+    {"name": "komodo", "kind": "komodo", "url": "http://192.168.1.5:9120", "api_key": "", "api_secret": "",
+     "verify_tls": True, "description": "Komodo servers, stacks, deployments, containers and logs (read-only)"},
     {"name": "dozzle", "kind": "remote", "url": "http://dozzle:8080/api/mcp", "token": "",
      "description": "Dozzle's own MCP server: containers and logs on every host Dozzle watches"},
 ]
@@ -101,8 +101,8 @@ def clean(body, old=None):
     if not NAME_RE.match(name):
         raise ValueError("Name must be lowercase letters, digits, - or _, up to 40 characters")
     kind = body.get("kind", "stdio")
-    if kind not in ("stdio", "remote", "proxmox", "dockge"):
-        raise ValueError("Kind must be stdio, remote, proxmox or dockge")
+    if kind not in ("stdio", "remote", "proxmox", "komodo"):
+        raise ValueError("Kind must be stdio, remote, proxmox or komodo")
     s = {"name": name, "kind": kind, "enabled": bool(body.get("enabled", True)),
          "description": str(body.get("description", ""))[:200]}
     old = old or {}
@@ -123,16 +123,16 @@ def clean(body, old=None):
             v = str(v)
             env[k] = old.get("env", {}).get(k, "") if v == MASK else v
         s["env"] = env
-    elif kind == "dockge":
-        path = str(body.get("stacks_path", "")).strip()
-        if path and not path.startswith("/"):
-            raise ValueError("The stacks folder is a path inside this container, like /stacks")
-        durl = str(body.get("docker_url", "")).strip()
-        if not durl and not path:
-            raise ValueError("Add the Docker socket proxy address, like http://192.168.1.20:2375")
-        if durl and urlparse(durl).scheme not in ("http", "https", "tcp", "unix"):
-            raise ValueError("Docker address looks like http://192.168.1.20:2375")
-        s.update(stacks_path=path, docker_url=durl)
+    elif kind == "komodo":
+        url = str(body.get("url", "")).strip().rstrip("/")
+        if urlparse(url).scheme not in ("http", "https"):
+            raise ValueError("Komodo needs its address, for example http://192.168.1.5:9120")
+        key = str(body.get("api_key", "")).strip()
+        sec = str(body.get("api_secret", "")).strip()
+        sec = old.get("api_secret", "") if sec == MASK else sec
+        if not key or not sec:
+            raise ValueError("Paste the API key and secret from Komodo")
+        s.update(url=url, api_key=key, api_secret=sec)
     elif kind == "proxmox":
         url = str(body.get("url", "")).strip().rstrip("/")
         if urlparse(url).scheme not in ("http", "https"):
@@ -161,7 +161,7 @@ def public(s):
     out = dict(s)
     if "env" in out:
         out["env"] = {k: (MASK if v and SECRET_KEY.search(k) else v) for k, v in out["env"].items()}
-    for k in ("token", "token_secret"):
+    for k in ("token", "token_secret", "api_secret"):
         if out.get(k):
             out[k] = MASK
     return out
@@ -215,11 +215,11 @@ class Hub:
             return
         p = self.proc(name)
         p.want = True
-        if s["kind"] in ("remote", "proxmox", "dockge"):
-            if s["kind"] == "dockge":
-                p.detail = "built in, read-only: " + (s.get("docker_url") or s.get("stacks_path"))
-            else:
-                p.detail = ("built in, read-only: " if s["kind"] == "proxmox" else "passed through to ") + urlparse(s["url"]).netloc
+        if s["kind"] not in ("stdio", "remote") and s["kind"] not in BUILTIN:
+            p.state, p.detail = "failed", f"{s['kind']} servers aren't supported any more; delete this one"
+            return
+        if s["kind"] != "stdio":
+            p.detail = ("passed through to " if s["kind"] == "remote" else "built in, read-only: ") + urlparse(s["url"]).netloc
             p.state = "running"
             p.started_at = now()
             return

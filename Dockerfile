@@ -2,7 +2,7 @@ FROM debian:trixie-slim
 
 # python3: the app. nodejs/npm and uv: run MCP servers with npx and uvx. git: for git-based servers.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl gnupg python3 python3-venv python3-yaml nodejs npm git jq less procps tzdata \
+      ca-certificates curl gnupg python3 python3-venv nodejs npm git jq less procps tzdata \
     && install -d -m 0755 /etc/apt/keyrings \
     && curl -fsSL https://downloads.claude.ai/keys/claude-code.asc -o /etc/apt/keyrings/claude-code.asc \
     && gpg --show-keys --with-colons /etc/apt/keyrings/claude-code.asc | grep -q '31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE' \

@@ -610,11 +610,19 @@ class Handler(BaseHTTPRequestHandler):
         if parts == [] and method == "GET":
             snap = SUP.snapshot()
             snap["log_tail"] = snap["log_tail"][-200:]
-            snap["name"] = rc.RC_NAME
+            snap["name"] = rc.house_name()
             return self.send(200, snap)
         if method != "POST" or len(parts) != 1:
             return self.send(404, {"error": "not found"})
         action = parts[0]
+        if action == "name":
+            name = " ".join(str(self.json_body().get("name", "")).split())[:60]
+            if not name:
+                return self.send(400, {"error": "Give the house a name"})
+            rc.set_house_name(name)
+            SUP.log(f"house name set to {name}", "supervisor")
+            CLAUDE_SYNC.set()  # rewrites CLAUDE.md and restarts Remote Control with the new name
+            return self.send(200, {"ok": True})
         if action in ("restart", "signin", "resume") and os.path.exists(rc.PAUSE_FLAG):
             os.remove(rc.PAUSE_FLAG)
         if action == "restart":
@@ -717,20 +725,29 @@ class Handler(BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- main
 
+def sync_claude():
+    """Give Claude Code the enabled servers and rewrite its notes (CLAUDE.md)."""
+    with STORE.lock:
+        on = [(n, s.get("description", "")) for n, s in sorted(STORE.servers.items()) if s.get("enabled")]
+    try:
+        rc.write_notes(on)
+        tools = rc.sync_mcp([(n, f"http://127.0.0.1:{PORT}/mcp/{n}", TOKEN) for n, _ in on],
+                            lambda m: SUP.log(m, "supervisor"))
+        SUP.set(local_tools=tools)
+    except (OSError, subprocess.SubprocessError) as e:
+        SUP.log(f"couldn't update Claude's MCP servers: {e}", "supervisor")
+
+
 def claude_sync():
-    """Keep Claude Code's MCP list in step with the enabled servers here."""
+    """After servers change, update Claude and restart Remote Control so new sessions get them."""
     while not HUB.stopping:
         CLAUDE_SYNC.wait()
         time.sleep(3)  # let a burst of changes settle
         CLAUDE_SYNC.clear()
-        with STORE.lock:
-            names = [n for n, s in sorted(STORE.servers.items()) if s.get("enabled")]
-        try:
-            tools = rc.sync_mcp([(n, f"http://127.0.0.1:{PORT}/mcp/{n}", TOKEN) for n in names],
-                                lambda m: SUP.log(m, "supervisor"))
-            SUP.set(local_tools=tools)
-        except (OSError, subprocess.SubprocessError) as e:
-            SUP.log(f"couldn't update Claude's MCP servers: {e}", "supervisor")
+        sync_claude()
+        if SUP.mode == "rc":  # never cut off a sign-in
+            SUP.log("apps or house name changed, restarting Remote Control so Claude gets them", "supervisor")
+            SUP.restart_event.set()
 
 
 def main():
@@ -756,10 +773,10 @@ def main():
     if REMOTE_CONTROL:
         rc.prepare()
         SUP = rc.Supervisor()
+        sync_claude()  # before Remote Control starts, so its first session has every app
         threading.Thread(target=SUP.loop, daemon=True).start()
         threading.Thread(target=lambda: SUP.set(claude_version=rc.claude_version()), daemon=True).start()
         threading.Thread(target=claude_sync, daemon=True).start()
-        CLAUDE_SYNC.set()
     if not TOKEN:
         log("warning: APP_PASSWORD isn't set, so anyone who can reach this port can run commands in this container")
     log(f"claudehomelab {VERSION} listening on port {PORT} with {len(STORE.servers)} MCP server(s)")

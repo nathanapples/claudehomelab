@@ -21,6 +21,7 @@ CONFIG = os.environ.get("CONFIG_DIR", "/config")
 HOME = os.environ.get("HOME", os.path.join(CONFIG, "home"))
 WORKDIR = os.environ.get("RC_WORKDIR", os.path.join(CONFIG, "workspace"))
 RC_NAME = os.environ.get("RC_NAME", "Homelab")
+SETTINGS = os.path.join(CONFIG, "settings.json")
 EXTRA_ARGS = os.environ.get("RC_EXTRA_ARGS", "").split()
 SETUP_RETRY = 900
 MAX_BACKOFF = 300
@@ -66,10 +67,31 @@ def fmt_dur(sec):
 def prepare():
     for path in (HOME, WORKDIR, LOG_DIR):
         os.makedirs(path, exist_ok=True)
-    target = os.path.join(WORKDIR, "CLAUDE.md")
-    if os.path.exists(TEMPLATE) and not os.path.exists(target):
-        with open(TEMPLATE) as src, open(target, "w") as dst:
-            dst.write(src.read())
+
+
+def house_name():
+    """The name set on the page, else RC_NAME."""
+    try:
+        return json.load(open(SETTINGS)).get("name") or RC_NAME
+    except (OSError, ValueError, AttributeError):
+        return RC_NAME
+
+
+def set_house_name(name):
+    with open(SETTINGS, "w") as f:
+        json.dump({"name": name}, f)
+
+
+def write_notes(servers):
+    """Rewrite CLAUDE.md from the template, with this house's name and apps. servers: [(name, description)]."""
+    try:
+        text = open(TEMPLATE).read()
+    except OSError:
+        return
+    apps = "\n".join(f"- `{n}`" + (f": {d}" if d else "") for n, d in servers) or "- none yet"
+    text = text.replace("{{HOUSE}}", house_name()).replace("{{APPS}}", apps)
+    with open(os.path.join(WORKDIR, "CLAUDE.md"), "w") as f:
+        f.write(text)
 
 
 def child_env():
@@ -84,7 +106,7 @@ def child_env():
 
 
 def rc_command():
-    return ["claude", "remote-control", "--spawn", "same-dir", "--name", RC_NAME] + EXTRA_ARGS
+    return ["claude", "remote-control", "--spawn", "same-dir", "--name", house_name()] + EXTRA_ARGS
 
 
 def claude_version():

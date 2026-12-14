@@ -36,7 +36,7 @@ services:
 | `PUID` / `PGID` / `TZ` / `UMASK` | 1000 / 1000 / Etc/UTC | Container user, group, time zone, umask |
 | `APP_PASSWORD` | unset | Password for the web page, and the Bearer token for `/mcp/<name>` |
 | `REMOTE_CONTROL` | true | `false` turns off Claude Remote Control |
-| `RC_NAME` | Homelab | Name the Remote Control session shows in Claude |
+| `RC_NAME` | Homelab | House name: the Remote Control session's name, also set on the Remote Control tab |
 | `PUBLIC_URL` | the page's address | Address to show in the Connect tab, e.g. `http://192.168.1.10:8099` |
 
 Any other variable you add (for example `HOMEASSISTANT_TOKEN`) is passed to the MCP servers and to Claude.

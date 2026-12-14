@@ -73,6 +73,8 @@ details.help pre{background:var(--card)}
         <button class="btn" onclick="rcPost('signin')">Sign in again</button>
       </div>
     </div>
+    <div class="card"><label>House name (shown in the Claude app and told to Claude)</label>
+      <div class="row"><input id="rcName" class="grow" maxlength="60" onfocus="rcTyping=true"><button class="btn" onclick="rcPost('name',{name:$('#rcName').value})">Save</button></div></div>
     <div class="card"><table id="rcInfo"></table></div>
     <div class="card"><b>Recent output</b><pre id="rcLog"></pre></div>
   </section>
@@ -307,6 +309,7 @@ function renderRc(s) {
   $("#rcDetail").textContent = s.detail || "";
   const p = $("#rcPause"); p.dataset.a = s.paused ? "resume" : "pause"; p.textContent = s.paused ? "Resume" : "Pause";
   if (!rcTyping) {
+    $("#rcName").value = s.name || "";
     let h = "";
     if (s.action === "answer") h = `<div class="card"><b>Claude Code is waiting for an answer</b><pre>${esc(s.prompt || "")}</pre>
       <div class="row"><button class="btn pri" onclick="rcPost('answer',{text:'y'})">Yes</button><button class="btn" onclick="rcPost('answer',{text:'n'})">No</button>
@@ -321,7 +324,7 @@ function renderRc(s) {
   }
   const t = x => x ? new Date(x * 1000).toLocaleString() : "never";
   $("#rcInfo").innerHTML = [
-    ["Session name", esc(s.name)], ["Running for", s.uptime ? uptime(Math.floor(s.uptime)) : "not running"],
+    ["Running for", s.uptime ? uptime(Math.floor(s.uptime)) : "not running"],
     ["Restarts", s.restarts], ["Last exit", s.last_exit_at ? `code ${s.last_exit_code} at ${t(s.last_exit_at)}` : "none yet"],
     ["Last session link seen", t(s.last_link_at)], ["MCP servers Claude has", esc((s.local_tools || []).join(", ") || "none")],
     ["Claude Code version", esc(s.claude_version || "checking...")]].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");

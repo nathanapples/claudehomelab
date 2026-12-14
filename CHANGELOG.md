@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.6.1 (2026-12-14)
+
+- Claude now sees your apps: they're handed to Claude before Remote Control starts, and Remote Control restarts when you add, edit or remove one, so new sessions get them.
+- Claude's notes (`CLAUDE.md`) are rewritten on every start with this house's name and its apps, so they never go stale. Edits to that file are lost.
+- House name box on the Remote Control tab, for one install per house. It names the session in the Claude app and tells Claude where it is. `RC_NAME` is still the default.
+
 ## 2.6.0 (2026-12-13)
 
 - PancakeSlicer can now print if you allow it: tick "Allow printing" on the connection and Claude can send a finished slice to a printer, and pause, resume or stop a print. It stays read-only by default.

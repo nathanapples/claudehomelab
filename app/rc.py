@@ -41,6 +41,9 @@ QUESTIONS = [
     (re.compile(r"Spawn mode for this project", re.I), "Claude Code asks which spawn mode to use"),
     (re.compile(r"\[y/N\]|\[Y/n\]|\(y/n\)", re.I), "Claude Code is asking a yes or no question"),
 ]
+# A tool permission prompt. The Claude app should show these, but sometimes doesn't
+# (a Claude Code bug), so they are also answerable from the web page.
+PERMISSION = re.compile(r"Do you want to (?:proceed|make this edit|create|allow)", re.I)
 # Output that means it can't run until someone signs in. Also handled from the web page.
 SIGNIN = [
     (re.compile(r"must be logged in|not logged in|requires a claude\.ai subscription|subscription auth|full-scope login token|run /login|Please run .*login", re.I), "Claude Code needs you to sign in"),
@@ -241,7 +244,7 @@ class Supervisor:
     def send_input(self, text):
         """Type into the waiting Claude Code process. Only while it asks something or a sign-in runs."""
         master = self.master
-        if master is None or not (self.s.get("action") == "answer" or self.mode == "login"):
+        if master is None or not (self.s.get("action") in ("answer", "permission") or self.mode == "login"):
             return False
         try:
             os.write(master, text.encode())
@@ -251,10 +254,15 @@ class Supervisor:
             self.log("input sent to the sign-in", "supervisor")  # never log what was typed
             self.set(detail="Sent. Waiting for Claude Code.")
         else:
-            self.log(f"answer sent from the web page: {text.strip()[:20] or '(Enter)'}", "supervisor")
+            self.log(f"answer sent from the web page: {'(Esc)' if text == chr(27) else text.strip()[:20] or '(Enter)'}", "supervisor")
             self.set(state="running", action="", detail="Answer sent. Waiting for Claude Code.")
         self.set(prompt="")
         return True
+
+    def dismiss(self):
+        """Forget a shown prompt, for one already answered in the Claude app."""
+        if self.s.get("action") == "permission":
+            self.set(state="running", action="", prompt="", detail="Remote Control process is running")
 
     def run_once(self, cmd, mode="rc"):
         """Run cmd in a terminal. Returns (signin_reason, seconds_ran)."""
@@ -294,7 +302,12 @@ class Supervisor:
                     return
             # A finished line counts as a question only if it ends like one; the echo of
             # an answered question ends with the answer instead.
-            if self.s.get("action") != "answer" and (waiting or re.search(r"[?\])]\s*$", text)):
+            if self.s.get("action") not in ("answer", "permission") and PERMISSION.search(text):
+                self.log("waiting for permission: answer in the Claude app or on the web page", "supervisor")
+                self.set(state="needs_setup", action="permission", detail="Claude is asking for permission.",
+                         prompt="\n".join(list(recent)[-6:] + ([text.strip()] if text.strip() not in recent else [])))
+                return
+            if self.s.get("action") not in ("answer", "permission") and (waiting or re.search(r"[?\])]\s*$", text)):
                 for pattern, reason in QUESTIONS:
                     if pattern.search(text):
                         self.log(f"waiting for an answer on the web page: {reason}", "supervisor")

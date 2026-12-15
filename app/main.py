@@ -640,9 +640,11 @@ class Handler(BaseHTTPRequestHandler):
             SUP.send_input(text + "\r")
             time.sleep(1.5)  # give Claude Code a moment so the page shows its reply
         elif action == "key":
-            key = {"enter": "\r", "ctrl-c": "\x03"}.get(self.json_body().get("key", ""))
-            if key:
-                SUP.send_input(key)
+            key = self.json_body().get("key", "")
+            if key == "dismiss":
+                SUP.dismiss()
+            elif key in ("enter", "esc", "ctrl-c"):
+                SUP.send_input({"enter": "\r", "esc": "\x1b", "ctrl-c": "\x03"}[key])
             time.sleep(1.5)
         else:
             return self.send(404, {"error": "not found"})

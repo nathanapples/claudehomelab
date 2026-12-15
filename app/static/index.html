@@ -315,6 +315,9 @@ function renderRc(s) {
       <div class="row"><button class="btn pri" onclick="rcPost('answer',{text:'y'})">Yes</button><button class="btn" onclick="rcPost('answer',{text:'n'})">No</button>
       <button class="btn" onclick="rcPost('key',{key:'enter'})">Press Enter</button></div>
       <div class="row" style="margin-top:8px"><input id="rcAns" class="grow" placeholder="Or type another answer" onfocus="rcTyping=true"><button class="btn" onclick="rcPost('answer',{text:$('#rcAns').value})">Send</button></div></div>`;
+    else if (s.action === "permission") h = `<div class="card"><b>Claude is asking for permission</b><pre>${esc(s.prompt || "")}</pre>
+      <div class="row"><button class="btn pri" onclick="rcPost('key',{key:'enter'})">Allow</button><button class="btn" onclick="rcPost('key',{key:'esc'})">Deny</button>
+      <button class="btn" onclick="rcPost('key',{key:'dismiss'})">Already answered in the app</button></div></div>`;
     else if (s.action === "signin") h = `<div class="card"><b>Claude Code needs you to sign in</b><p>Press Sign in, then follow the link it shows.</p><button class="btn pri" onclick="rcPost('signin')">Sign in</button></div>`;
     else if (s.action === "signin_running") h = `<div class="card"><b>Signing in</b>
       ${s.login_url ? `<p>1. Open this link and sign in with your claude.ai account:<br><a href="${esc(s.login_url)}" target="_blank" rel="noopener">${esc(s.login_url.slice(0, 100))}...</a></p>` : `<p class="mut">Waiting for the sign-in link...</p>`}

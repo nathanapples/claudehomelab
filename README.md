@@ -4,7 +4,7 @@ Run your local MCP servers in one container, manage them from a web page, and us
 
 - **Read-only Proxmox, built in.** Add your Proxmox address and an API token, and Claude can see nodes, VMs, containers, storage, backups and tasks.
 - **Read-only Komodo, built in.** Claude can see every server, stack, deployment and container Komodo manages, with logs.
-- **PancakeSlicer, built in.** Claude can see your 3D printers, their live status, and your slice jobs. Tick "Allow printing" and it can also send slices to a printer and pause, resume or stop prints.
+- **PancakeSlicer, built in.** Claude can see your 3D printers, their live status, and your slice jobs. Tick "Allow slicing" and it can slice a model. Tick "Allow printing" and it can also send slices to a printer and pause, resume or stop prints.
 - **Any other MCP server.** Point at one already on your network, like Dozzle's, or run one with `npx` or `uvx`. Start, stop and edit them from the page, with status, logs and each server's tools.
 - **One address for Claude.** Every server is at `http://<host>:8099/mcp/<name>`. The Connect tab gives you the `claude mcp add` command for Claude Code and the config for Claude Desktop.
 - **Claude Remote Control built in.** Claude Code runs in the container with every enabled server already added, so you can use it from the Claude app. Sign in from the Remote Control tab.
@@ -45,7 +45,7 @@ Everything lives in `/config`: `servers.json`, Claude's sign-in, the npm and uv 
 
 ## Proxmox, Komodo and PancakeSlicer
 
-All three are read-only twice over: the app only has read tools, and the account you give it can't change anything. For Proxmox that's a token with the PVEAuditor role. For Komodo it's a service user with Read and Logs permissions and an API key. For PancakeSlicer it's a token with only the read scope (or no token, if you don't use them). The forms show how to make them. PancakeSlicer is the one exception you can turn on: "Allow printing" adds two tools for sending and controlling prints.
+All three are read-only twice over: the app only has read tools, and the account you give it can't change anything. For Proxmox that's a token with the PVEAuditor role. For Komodo it's a service user with Read and Logs permissions and an API key. For PancakeSlicer it's a token with only the read scope (or no token, if you don't use them). The forms show how to make them. PancakeSlicer is the one exception you can turn on: "Allow slicing" adds a tool for slicing models, and "Allow printing" adds two tools for sending and controlling prints.
 
 ## Security
 

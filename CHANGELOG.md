@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.7.0 (2026-12-15)
+
+- PancakeSlicer can now slice if you allow it: tick "Allow slicing" on the connection and Claude can slice one of your projects, or a model from a link, with the printer and process you pick. Then it can print it if printing is allowed too. Tokens need the slice scope for this.
+
 ## 2.6.2 (2026-12-15)
 
 - Permission prompts that the Claude app doesn't show (a Claude Code bug) now show on the Remote Control tab, with Allow and Deny buttons. Prompts the app does show still work there as before.

@@ -141,7 +141,8 @@ def clean(body, old=None):
         if urlparse(url).scheme not in ("http", "https"):
             raise ValueError("PancakeSlicer needs its address, for example http://192.168.1.5:6868")
         tok = str(body.get("token", "")).strip()
-        s.update(url=url, token=old.get("token", "") if tok == MASK else tok, allow_print=bool(body.get("allow_print")))
+        s.update(url=url, token=old.get("token", "") if tok == MASK else tok, allow_print=bool(body.get("allow_print")),
+                 allow_slice=bool(body.get("allow_slice")))
     elif kind == "proxmox":
         url = str(body.get("url", "")).strip().rstrip("/")
         if urlparse(url).scheme not in ("http", "https"):

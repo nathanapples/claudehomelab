@@ -39,6 +39,11 @@ jobs:
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
+      - id: claude
+        name: Which Claude Code is the current stable?
+        run: |
+          v=$(curl -fsSL https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags | jq -er .stable)
+          echo "stable=$v" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -64,6 +69,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: CLAUDE_CODE_STABLE=${{ steps.claude.outputs.stable }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Tag and release

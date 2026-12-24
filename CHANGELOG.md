@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org/). Raising the version in `app/VERSION` releases it: the build publishes the image, then tags the commit and creates a GitHub release from this file. Each release is a git tag (`v2.0.0`) and a container image tag (`ghcr.io/nathanapples/claudehomelab:2.0.0`, plus `:2.0` for the latest patch of that minor). `:latest` follows `main`.
 
+## 2.7.1 (2026-12-24)
+
+- Updates Claude Code. The build kept reusing an old copy (2.1.332), which was missing several fixes for being signed out while the login renews. Every build now picks up the current stable version.
+
 ## 2.7.0 (2026-12-15)
 
 - PancakeSlicer can now slice if you allow it: tick "Allow slicing" on the connection and Claude can slice one of your projects, or a model from a link, with the printer and process you pick. Then it can print it if printing is allowed too. Tokens need the slice scope for this.

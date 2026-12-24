@@ -1,7 +1,11 @@
 FROM debian:trixie-slim
 
+# Changes when a new stable Claude Code is out, so the build doesn't reuse a cached older one.
+ARG CLAUDE_CODE_STABLE=
+
 # python3: the app. nodejs/npm and uv: run MCP servers with npx and uvx. git: for git-based servers.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN echo "Claude Code stable: ${CLAUDE_CODE_STABLE:-unknown}" \
+    && apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg python3 python3-venv nodejs npm git jq less procps tzdata \
     && install -d -m 0755 /etc/apt/keyrings \
     && curl -fsSL https://downloads.claude.ai/keys/claude-code.asc -o /etc/apt/keyrings/claude-code.asc \
